@@ -170,6 +170,24 @@ internal.example.com           (root, networking account)
 
 Avoid flat namespaces where hundreds of records pile into a single zone. Avoid overly deep hierarchies that create long, unreadable FQDNs. Two to three levels below the root is the sweet spot.
 
+### Route queries by Availability Zone
+
+#### Use AZ-affinity records to keep queries in their Availability Zone
+
+Traffic that crosses Availability Zones adds latency and cross-AZ data transfer charges. [AZ-affinity routing](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-azaffinity.html) answers each query with the record for the Availability Zone the query comes from. Create one record per Availability Zone, all with the same name and type. Route 53 answers with the first healthy record in this order: Availability Zone, Zone Group, Region, Partition, then Global. Skip any level you don't need, but always create a Global record. Without one, a query from a location with no matching record gets an empty answer (NODATA) instead of an address.
+
+* **Use Availability Zone IDs, not names.** An Availability Zone name such as `us-east-1a` maps to a different physical zone in each account. Use the ID, such as `use1-az1`, so the records in a shared private hosted zone resolve correctly for every account that consumes them.
+* **Attach a health check to every record.** A record without a health check always counts as healthy, so Route 53 never falls back past it. If every record that matches a query is unhealthy, Route 53 still answers with the most specific of them. For an alias record, set Evaluate target health instead.
+* **Publish the IPv6 group alongside the IPv4 group.** Records in a group share one name and one type, so a dual-stack service needs zonal `A` records and zonal `AAAA` records. Zonal `A` records without zonal `AAAA` records leave IPv6 clients without a zonal answer, and without a Global `AAAA` record they get no answer at all.
+* **Use the same TTL across the group.** A longer TTL delays clients that keep an old answer after Route 53 stops returning a record because it is unhealthy.
+* **A Partition record matters only for queries from other Regions.** It is the fallback for queries from any Region in the partition, and clients in the same Region are covered by their Region record.
+* **Know the limits.** AZ-affinity routing doesn't support Local Zones, Wavelength Zones, Outposts, or Traffic Flow policies. It picks which record to answer with; it isn't access control, so don't use it to hide a value. Queries that don't come through VPC Resolver, such as queries from the internet, match only the Global record. For a single Network Load Balancer, see [Load balancing](../application-networking/load-balancing.md) before you add Route 53 records in front of it.
+* **Test from each Availability Zone.** The DNS checking tool in the Route 53 console and the `TestDNSAnswer` API don't support these records. Test from an instance in each Availability Zone you created records for, and send queries to VPC Resolver rather than to the hosted zone's name servers.
+
+Budget for the health check on each zonal record, which is billed under [Route 53 pricing](https://aws.amazon.com/route53/pricing/). The saving is the cross-AZ data transfer that the zonal answers avoid.
+
+***Key insight:*** *Zonal answers help only queries that come through VPC Resolver. Always create a Global record, so every other query still gets an answer.*
+
 ### DNS failover for private and hybrid endpoints
 
 #### Use private endpoint health checks for DNS failover of private and hybrid endpoints
