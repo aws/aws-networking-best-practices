@@ -108,6 +108,15 @@ Not all CloudWatch metrics deserve an alarm. The table below identifies the metr
 | `HTTPCode_Target_5XX_Count` | Server errors at the target. Direct indicator of backend health problems. | > threshold for 2 periods |
 | `TargetResponseTime` | Latency from VPC Lattice to the target. Degradation affects all consumers on the service network. | > SLA threshold or anomaly detection |
 
+### Amazon VPC SSE connect
+
+| Metric | Why it matters | Alarm condition |
+| --- | --- | --- |
+| Link status and peer health (custom, from `GetSseConnect`) | Routes appear only while the account link is `LINKED` and the Region's peer is `HEALTHY`. A peer that leaves `HEALTHY` withdraws that Region's path to the provider, and users who enter through it lose access to private applications. | Link status != `LINKED`, or any Region's peer != `HEALTHY`, for 1 period |
+| `BytesIn` / `BytesOut` on the SSE connect attachment (`AWS/TransitGateway` or `AWS/NetworkManager` for Cloud WAN) | Confirms user traffic reaches your network from the provider and return traffic leaves it. Zero in one direction points at missing routes or source NAT ranges not allowed by security groups. | Anomaly detection; alert on zero traffic when traffic is expected |
+
+Link status and peer health are available from the console and the API, not as CloudWatch metrics, so poll `GetSseConnect` on a schedule and publish them as custom metrics. Count learned prefixes against the SSE connect quota as described in [Monitor quotas before you hit them](#monitor-quotas-before-you-hit-them). See [Monitor Amazon VPC SSE connect](https://docs.aws.amazon.com/network-manager/latest/sse-connect/sse-connect-monitoring.html) for the console views and API operations.
+
 ## Best Practices
 
 ### Alarm design
@@ -156,6 +165,7 @@ Use [AWS Service Quotas](https://docs.aws.amazon.com/servicequotas/latest/usergu
 | Application Load Balancer | Rules per load balancer |
 | Network Load Balancer | Targets per target group |
 | AWS Network Firewall | Rule groups per firewall policy |
+| Amazon VPC SSE connect | Prefixes per SSE connect, counted from `GetSseConnectRoutes`; prefixes advertised through all attachments on the same SSE connect count together |
 
 Hybrid route counts need extra attention because not all of them have a direct quota metric. For Direct Connect, alarm on `VirtualInterfaceBgpPrefixesAccepted` and `VirtualInterfaceBgpPrefixesAdvertised` for each VIF and `IpAddressFamily`; exceeding the inbound prefix allocation takes the VIF's BGP session down.
 
