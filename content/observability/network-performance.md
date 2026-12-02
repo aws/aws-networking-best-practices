@@ -146,6 +146,19 @@ Probes on inter-Region paths send more traffic than probes on other paths to cov
 
 ***Key insight:*** *An NHI on a Transit Gateway inter-Region path answers "was the AWS network between my subnet and the peering connection impaired?" It does not answer "is everything between my two workloads healthy?"*
 
+### Paths with Multipath Resilience
+
+#### Read Multipath Resilience metrics as backbone-only evidence
+
+[Multipath Resilience](../foundation/regions-azs.md#cross-region-traffic-on-the-aws-backbone) metrics are published per direction for VPC peering, Transit Gateway peering, and Cloud WAN: packets sent and delivered, availability per minute, and `MultipathResilienceSLANonCompliantSecondsToPeer` for tracking the SLA. Two properties limit what they tell you:
+
+* **They cover only the backbone between Regions.** They exclude everything inside each Region, including the VPCs, transit gateways or Core Network Edges, and attachments. A healthy Multipath Resilience metric with a degraded workload points to a segment it doesn't measure, the same reasoning as for the [NHI](#network-health-indicator).
+* **Quiet minutes read as healthy.** Minutes with too little traffic to measure report full availability, and minutes with no traffic report no value. A standby path can look fully available while carrying almost nothing.
+
+Keep Network Synthetic Monitor probes on paths with Multipath Resilience, one monitor per Region as for [Transit Gateway peering](#place-a-monitor-in-every-region-that-originates-critical-traffic), so the end-to-end path is measured whatever the traffic level. Alarm on the SLA metric for the path owner, and keep the NHI and probe alarms for attribution.
+
+***Key insight:*** *Multipath Resilience metrics answer "did the backbone between my Regions deliver?" They don't answer "did my workloads reach each other?"*
+
 ### Alarming on attribution
 
 #### Combine the NHI with packet loss and round-trip time

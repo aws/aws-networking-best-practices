@@ -31,6 +31,12 @@ From a networking perspective, a Region is the blast radius boundary for most in
 | **Cross-Region data transfer cost** | Inter-Region traffic is significantly more expensive than intra-Region traffic. Multi-Region designs must account for replication and API call costs. | Model your expected cross-Region traffic volume and price it explicitly in the architecture review. |
 | **Compliance and data residency** | Some regulations require data to stay within specific geographic boundaries, which constrains Region choice regardless of other factors. | Identify regulatory constraints first; they override all other criteria. |
 
+### Cross-Region traffic on the AWS backbone
+
+Traffic between AWS Regions travels on the [AWS global network](https://aws.amazon.com/about-aws/global-infrastructure/global-network/), whether it uses private addresses or public endpoints, and it is [encrypted at the physical layer](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/data-protection.html) before it leaves AWS facilities. Redundant links and automated rerouting work around failures, but a fiber cut or link failure can still interrupt traffic while routing converges. TCP and retries absorb that for most applications; payment authorization, trading, voice, and live media often can't.
+
+[Multipath Resilience](https://aws.amazon.com/vpc/features/vpc-multipath-resilience/) closes that gap for private paths between VPCs, over VPC peering, Transit Gateway peering, and AWS Cloud WAN, without application changes: it copies each packet onto physically diverse backbone paths and delivers the first copy to arrive. It carries a [99.999% daily availability SLA](https://aws.amazon.com/vpc/features/vpc-multipath-resilience/sla/) on the backbone between Regions only, not inside a Region or on the path from on premises, and it is charged per GB sent on top of inter-Region data transfer.
+
 ## Availability Zones
 
 An Availability Zone is one or more discrete data centers within a Region, each with redundant power, networking, and connectivity. Availability Zones within a Region are connected by low-latency, high-throughput private fiber (typically sub-2ms round-trip), but are physically separated enough that a localized failure (power grid, flood, fire) affects only one Availability Zone.
@@ -224,6 +230,14 @@ AWS Wavelength embeds compute and storage within telecommunications providers' 5
     Documentation on Wavelength Zone networking, carrier gateways, and integration with parent Region VPCs.
 
     [:octicons-arrow-right-24: Wavelength](https://docs.aws.amazon.com/wavelength/latest/developerguide/what-is-wavelength.html)
+
+*   :material-content-duplicate: **Multipath Resilience**
+
+    ---
+
+    How packet replication works, supported connection types, and use cases.
+
+    [:octicons-arrow-right-24: Multipath Resilience](https://aws.amazon.com/vpc/features/vpc-multipath-resilience/)
 
 </div>
 
