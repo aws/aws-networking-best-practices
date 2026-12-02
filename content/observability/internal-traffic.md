@@ -82,13 +82,34 @@ The default Flow Log format captures only 14 fields. The custom format supports 
 | --- | --- |
 | `traffic-path` | Identifies the path traffic took (IGW, VGW, Transit Gateway, VPC Peering, etc.) — critical for cost attribution |
 | `flow-direction` | Distinguishes ingress from egress at the ENI level |
-| `pkt-src-addr` / `pkt-dst-addr` | Original source/destination before NAT translation — essential when traffic traverses NAT gateways |
+| `pkt-srcaddr` / `pkt-dstaddr` | Original source/destination before NAT translation — essential when traffic traverses NAT gateways |
 | `tcp-flags` | Identifies SYN-only flows (connection attempts), RST (rejected connections), and FIN (clean closures) |
 | `sublocation-type` / `sublocation-id` | Identifies the specific wavelength zone or local zone |
 | `type` | IPv4 or IPv6 — use this to filter and analyze IPv6 traffic patterns |
 | `az-id` | Availability Zone ID — critical for identifying cross-AZ traffic and associated costs |
 
 The `type` field is particularly important for IPv6 visibility. Flow Logs capture both IPv4 and IPv6 traffic in the same log stream. Use the `type` field to filter, analyze adoption rates, and identify workloads that have migrated to IPv6.
+
+#### Add Amazon ECS and Amazon EKS fields in VPCs that run containers
+
+Task and pod IP addresses are reused as workloads are replaced, so joining flow records against cluster state at query time attributes older flows to the wrong workload. The [container fields](https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html) record the cluster, service, task or pod that held the address when the flow happened.
+
+| | Amazon ECS fields | Amazon EKS fields |
+| --- | --- | --- |
+| **Include at least** | `ecs-cluster-name`, `ecs-service-name`, `ecs-task-id` | `eks-cluster-arn`, `eks-pod-namespace`, `eks-pod-name`, and your ownership label (`eks-label-app` or `eks-label-app-kubernetes-io-name`) |
+| **Coverage** | `awsvpc` tasks on Amazon EC2 and AWS Fargate (container instance fields are `-` on Fargate) | Pods on Amazon EC2 nodes with the Amazon VPC CNI, in VPC- or subnet-level flow logs only. Not Fargate, Amazon EKS Hybrid Nodes or other CNIs |
+| **Record names** | The running task the traffic is from | The pod in `pkt-srcaddr` (egress) or `pkt-dstaddr` (ingress) |
+| **Permission to create the flow log** | `ecs:ListClusters`, plus the matching `List` action for service, task, task definition and container instance fields | `eks:ListClusters` |
+
+Add `pkt-srcaddr`, `pkt-dstaddr` and `flow-direction` to show which side of the flow the pod describes. Keep ownership in a named label field: `eks-label-1` to `eks-label-4` fill in alphabetical order by key, so adding a label shifts the others.
+
+The fields read `-` when the workload's own address isn't on the record:
+
+* **Translated or borrowed addresses**: VPC CNI source NAT (on by default for traffic leaving the VPC), NAT gateways, host-network pods and NodePort Services show the node address. Traffic through a proxy or another pod names that pod.
+* **Other accounts**: only tasks and clusters owned by the flow log's account are filled in, so in a shared VPC the owner's flow log shows `-` for participant workloads.
+* **Timing**: pods running before the first flow log with Amazon EKS fields in the account and Region show `-` until they restart. Attribution is best effort: a new pod's first records, or the minute an address moves to another pod, can be `-` or name the previous pod.
+
+A flow log's format can't change after creation ([limitations](https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-limitations.html)), so adding the fields means replacing the flow log and updating the Athena table and any positional queries. Put them in the account vending baseline.
 
 #### Deliver Flow Logs to S3 for cost-effective storage and analysis
 
@@ -270,6 +291,7 @@ Each internal traffic monitoring tool answers different questions. Using the wro
 | "Why is Service A getting errors from Service B, and was the request authorized?" | VPC Lattice Access Logs | Per-request detail with response codes, latency, identity, and the auth policy decision |
 | "What did the firewall block in the last hour?" | Network Firewall Alert Logs | Records every drop/alert action with rule attribution |
 | "How much cross-AZ traffic is this VPC generating?" | VPC Flow Logs + `az-id` field | The `az-id` field identifies which Availability Zone each flow originates from |
+| "Which task or pod sent this traffic, even after it was replaced?" | VPC Flow Logs + Amazon ECS or Amazon EKS fields (see [container fields](#add-amazon-ecs-and-amazon-eks-fields-in-vpcs-that-run-containers)) | Each record names the cluster, task or pod that held the address at the time of the flow, so attribution survives IP reuse |
 | "What's the total network throughput for this instance?" | CloudWatch Metrics (NetworkIn/Out) | Pre-aggregated metrics without log parsing |
 | "Is IPv6 traffic flowing in this VPC?" | VPC Flow Logs + `type` field | Filter on `type` = `IPv6` to isolate IPv6 flows |
 | "Is the AWS network causing the degradation on this path?" | Network Synthetic Monitor or Network Flow Monitor network health indicator (see [Network Performance Monitoring](network-performance.md)) | Flow logs show what traversed the network, not whether the AWS-controlled part of the path was impaired |

@@ -173,7 +173,7 @@ You choose which workloads an association tracks with attribute filters — Kube
 
 A container association fails open in subtle ways: when a constraint below isn't met the rule simply never matches, with no error. Check these before relying on the pattern:
 
-* **Amazon EKS** — disable source NAT on the VPC CNI, or the firewall sees the node IP instead of the pod IP and the rule never matches.
+* **Amazon EKS** — disable source NAT on the VPC CNI, or the firewall sees the node IP instead of the pod IP and the rule never matches. A VPC flow log with [Amazon EKS fields](../observability/internal-traffic.md#add-amazon-ecs-and-amazon-eks-fields-in-vpcs-that-run-containers) shows it: if a pod is named on its traffic inside the VPC but its traffic leaving the VPC shows only the node address and `-`, source NAT is still on.
 * **Amazon ECS** — tasks must use `awsvpc` network mode. Attribute filters work only on Amazon EC2 container instances; Fargate tasks have no attributes, so track them with an unfiltered association.
 * **Rule groups** — a rule group references either container associations or regular IP sets/prefix lists, never both. Keep them separate.
 * **IPv6 Amazon EKS clusters** — pod traffic to IPv4 destinations is translated to the node's IPv4 address (same source-NAT path), so a pod-IP rule can't match it; scope that traffic at the node or subnet level.
