@@ -32,7 +32,7 @@ Not all CloudWatch metrics deserve an alarm. The table below identifies the metr
 
 | Metric | Why it matters | Alarm condition |
 | --- | --- | --- |
-| `ErrorPortAllocation` | The NAT gateway has exhausted its 55,000 simultaneous connections to a single destination. Workloads will fail to establish new connections. | > 0 for 1 period |
+| `ErrorPortAllocation` | The NAT gateway has run out of [connections per IPv4 address per destination](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html) (IP, port, protocol). New connections fail. | > 0 for 1 period |
 | `PacketsDropCount` | Packets dropped due to NAT gateway processing limits. Indicates the gateway is overwhelmed. | > 0 sustained over 3 periods |
 | `ActiveConnectionCount` | Tracks connection table utilization. Useful for capacity planning and detecting connection leaks. | Anomaly detection or > 80% of expected baseline |
 | `BytesOutToDestination` | Data processing volume directly correlates with cost. Unexpected spikes indicate misconfigured routing or data exfiltration. | Anomaly detection band |
@@ -101,12 +101,35 @@ Not all CloudWatch metrics deserve an alarm. The table below identifies the metr
 
 ### VPC Lattice
 
+VPC Lattice publishes [CloudWatch metrics](https://docs.aws.amazon.com/vpc-lattice/latest/ug/monitoring-cloudwatch.html) to the `AWS/VpcLattice` namespace. Dimensions separate VPC Lattice service metrics from VPC resource metrics.
+
+#### Services
+
+Reported per service and per target group.
+
 | Metric | Why it matters | Alarm condition |
 | --- | --- | --- |
-| `RequestCount` | Total requests through the service network. Baseline for capacity and cost tracking. | Anomaly detection band |
-| `HTTPCode_Target_4XX_Count` | Client errors at the target. Elevated counts indicate API contract issues or auth failures. | Anomaly detection band |
-| `HTTPCode_Target_5XX_Count` | Server errors at the target. Direct indicator of backend health problems. | > threshold for 2 periods |
-| `TargetResponseTime` | Latency from VPC Lattice to the target. Degradation affects all consumers on the service network. | > SLA threshold or anomaly detection |
+| `TotalRequestCount` | Requests to the service. Baseline for capacity and cost tracking. | Anomaly detection band |
+| `HTTPCode_4XX_Count` | Client errors. Elevated counts indicate API contract issues or auth failures. | Anomaly detection band |
+| `HTTPCode_5XX_Count` | Server errors. Direct indicator of backend health problems. | > threshold for 2 periods |
+| `RequestTime` | Request time in milliseconds (use `Average` or a percentile). Degradation affects every consumer of the service. | > SLA threshold or anomaly detection |
+
+#### VPC resources
+
+Owner metrics go only to the account that owns the resource gateway. Consumer metrics go only to the account that owns the resource endpoint, service-network endpoint, or service network VPC association.
+
+| Side | Metric | Why it matters | Alarm condition |
+| --- | --- | --- | --- |
+| Owner | `PortAllocationErrors` (`Sum`) | Connections the gateway couldn't establish for lack of a source port. Usually means it needs more IPv4 addresses per ENI or more Availability Zones. | > 0 for 1 period |
+| Owner | `PacketsDropped` (`Sum`) | Packets the gateway dropped. A sustained rise can mean the resource is unhealthy or unreachable. | Sustained increase over 3 periods |
+| Owner | `ActiveFlows` (`Average` or `Maximum`) | Tracked flows, idle ones included. Leading indicator against the capacity you sized for. | Compare against sized capacity, per resource configuration and Availability Zone |
+| Consumer | `NewFlows` (`Sum`) | New connections to the resource. A drop to zero catches an unreachable resource before the application does. | Drop to zero, always-on consumers only (see below) |
+| Consumer | `PacketsDropped` (`Sum`) | Packets dropped on the path to the resource. A sustained rise points to a connectivity issue between consumer and resource. | Sustained increase over 3 periods |
+
+* **Metrics are reported only for minutes with traffic.** An unreachable resource sends no data points, so a `NewFlows` alarm fires only if missing data is treated as breaching, which also fires during idle periods. Use it only for consumers with constant traffic.
+* **Aggregates hide the constraint.** The connection limit applies per destination IP, so watch `ActiveFlows` per resource configuration and Availability Zone, not gateway-wide. A group configuration reports the sum of its children, and dimension sets can't be combined (for example, gateway with service network resource association). Anomaly detection shows deviation from normal, not distance from capacity, so `PortAllocationErrors` is the authoritative signal.
+
+***Key insight:*** *`PortAllocationErrors` can't be fixed in place. IPv4 addresses per ENI and Availability Zones are set at creation, so the remediation is a new gateway with its resource configurations recreated. Alarm on it to plan the replacement, and [size the gateway for growth up front](../connectivity/within-aws.md#size-the-resource-gateway-for-your-connection-volume).*
 
 ## Best Practices
 
@@ -135,7 +158,7 @@ Individual metric alarms generate noise. A brief spike in `PacketDropCountNoRout
 Static thresholds require constant tuning as traffic patterns change. CloudWatch [anomaly detection](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Anomaly_Detection.html) builds a model of expected behavior and alerts when metrics deviate from the learned pattern. This is particularly effective for:
 
 * `BytesIn`/`BytesOut` on Transit Gateway and NAT gateway (traffic follows daily/weekly patterns)
-* `RequestCount` on ALB and VPC Lattice (application traffic has predictable cycles)
+* `RequestCount` on ALB and `TotalRequestCount` on VPC Lattice (application traffic has predictable cycles)
 * `NewFlowCount` on NLB (connection rates correlate with business activity)
 
 Anomaly detection costs the same as a standard alarm but adapts automatically to traffic growth, seasonal patterns, and baseline shifts. Use a band width of 2 standard deviations for most networking metrics — tight enough to catch real anomalies, loose enough to avoid false positives during normal variance.
@@ -171,6 +194,8 @@ In a multi-account environment, networking resources are distributed across shar
 
 Use [CloudWatch cross-account observability](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Unified-Cross-Account.html) to designate a monitoring account that can view metrics, logs, and traces from all source accounts. Configure this at the AWS Organizations level so new accounts are automatically enrolled.
 
+Enroll every account that owns networking resources, not only the networking account. Metrics land in the account that owns the resource, which is often not the account that owns the network. For example, VPC Lattice resource metrics go to the accounts that own the resource gateway and the consumer endpoints, not to the service network owner, so a central team that owns only the service networks sees nothing without them.
+
 The monitoring account hosts:
 
 * Cross-account dashboards showing all networking service health
@@ -198,7 +223,7 @@ Several networking services report metrics that differ between IPv4 and IPv6 tra
 
 * **ALB/NLB**: Monitor `IPv6ProcessedBytes` and `IPv6RequestCount` separately from their IPv4 counterparts. A failure in the IPv6 path won't show up in aggregate metrics if IPv4 traffic dominates.
 * **NAT gateway**: NAT64 metrics (`BytesOutToDestination` for IPv6-to-IPv4 translation) track a different failure mode than standard NAT. Monitor both paths.
-* **VPC Lattice**: Dual-stack service networks carry both IPv4 and IPv6 traffic. Monitor per-protocol error rates to catch IPv6-specific routing issues.
+* **VPC Lattice**: VPC Lattice metrics have no IP address family dimension, so an IPv6-specific failure on a dual-stack service network or resource gateway does not show up separately in CloudWatch. Use access logs, which record the source and target IP addresses of each request or connection, to break traffic down by address family. `PortAllocationErrors` on a resource gateway usually reflects IPv4 sizing (the number of IPv4 addresses per ENI), while IPv6 addresses on a resource gateway are assigned automatically and are not sized.
 
 #### Configure IPv6-specific health checks
 
@@ -245,6 +270,7 @@ CloudWatch alarms transition states. [EventBridge](https://docs.aws.amazon.com/e
 | --- | --- |
 | VPN `TunnelState` → 0 on both tunnels | Trigger failover to backup VPN or Direct Connect path |
 | NAT gateway `ErrorPortAllocation` > 0 | Scale out by provisioning additional NAT gateways and updating route tables |
+| VPC Lattice resource gateway `PortAllocationErrors` > 0 | Notify the gateway owner and open a planned replacement. A resource gateway cannot scale out in place, so do not attach scale-out automation to this alarm |
 | ALB `HealthyHostCount` < minimum | Trigger Auto Scaling step scaling or notify on-call |
 | Direct Connect `ConnectionState` → down | Update Route 53 health checks to failover to VPN backup |
 | Transit Gateway `PacketDropCountBlackhole` > 0 | Run diagnostic Lambda to identify the affected route and notify |

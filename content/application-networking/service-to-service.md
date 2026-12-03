@@ -45,6 +45,8 @@ The main decision when working at scale in multi-account environments is **where
 
 Most environments end up **hybrid**: platform-owned zones for cross-cutting infrastructure (`aws.internal`, `db.internal`), team-owned zones per business domain (`payments.app.internal`, `inventory.app.internal`), all referenced by one (or a few) centrally-owned Profile and consumed by VPCs through read-only sharing.
 
+Amazon VPC Lattice resource configurations are the exception to central zone ownership. When a consumer turns on private DNS for a service network connection or resource endpoint, VPC Lattice manages the private hosted zones for resource configurations with custom domain names in that consumer VPC, outside the zones the platform team owns. Plan the custom domain names those connections claim against the namespace your own zones cover; see [Use custom domain names for stable consumer contracts](../connectivity/within-aws.md#use-custom-domain-names-for-stable-consumer-contracts).
+
 #### Service discovery best practices
 
 * **Use Amazon Route 53 Profiles to distribute Private Hosted Zones, Resolver forwarding rules, and DNS Firewall rule groups across multi-account environments**. Share at the OU level so new accounts inherit configuration automatically. Without Profiles, multi-account DNS turns into custom cross-account-association automation; with Profiles it's a first-class operation.
