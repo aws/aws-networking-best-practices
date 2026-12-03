@@ -112,7 +112,7 @@ Reported per service and per target group.
 | `TotalRequestCount` | Requests to the service. Baseline for capacity and cost tracking. | Anomaly detection band |
 | `HTTPCode_4XX_Count` | Client errors. Elevated counts indicate API contract issues or auth failures. | Anomaly detection band |
 | `HTTPCode_5XX_Count` | Server errors. Direct indicator of backend health problems. | > threshold for 2 periods |
-| `RequestTime` | Request time to the last byte (use `Average` or a percentile). Degradation affects every consumer of the service. | > SLA threshold or anomaly detection |
+| `RequestTime` | Request time in milliseconds (use `Average` or a percentile). Degradation affects every consumer of the service. | > SLA threshold or anomaly detection |
 
 #### VPC resources
 
