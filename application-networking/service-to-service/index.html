@@ -2207,6 +2207,7 @@
 </tbody>
 </table>
 <p>Most environments end up <strong>hybrid</strong>: platform-owned zones for cross-cutting infrastructure (<code>aws.internal</code>, <code>db.internal</code>), team-owned zones per business domain (<code>payments.app.internal</code>, <code>inventory.app.internal</code>), all referenced by one (or a few) centrally-owned Profile and consumed by VPCs through read-only sharing.</p>
+<p>Amazon <abbr title="Virtual Private Cloud">VPC</abbr> Lattice resource configurations are the exception to central zone ownership. When a consumer turns on private <abbr title="Domain Name System">DNS</abbr> for a service network connection or resource endpoint, <abbr title="Virtual Private Cloud">VPC</abbr> Lattice manages the private hosted zones for resource configurations with custom domain names in that consumer <abbr title="Virtual Private Cloud">VPC</abbr>, outside the zones the platform team owns. Plan the custom domain names those connections claim against the namespace your own zones cover; see <a href="../../connectivity/within-aws/#use-custom-domain-names-for-stable-consumer-contracts">Use custom domain names for stable consumer contracts</a>.</p>
 <h4 id="service-discovery-best-practices">Service discovery best practices<a class="headerlink" href="#service-discovery-best-practices" title="Permanent link">&para;</a></h4>
 <ul>
 <li><strong>Use Amazon Route 53 Profiles to distribute Private Hosted Zones, Resolver forwarding rules, and <abbr title="Domain Name System">DNS</abbr> Firewall rule groups across multi-account environments</strong>. Share at the OU level so new accounts inherit configuration automatically. Without Profiles, multi-account <abbr title="Domain Name System">DNS</abbr> turns into custom cross-account-association automation; with Profiles it's a first-class operation.</li>
@@ -2716,7 +2717,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="June 13, 2026 01:32:33 UTC">June 13, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 1, 2026 10:07:09 UTC">December 1, 2026</span>
   </span>
 
     

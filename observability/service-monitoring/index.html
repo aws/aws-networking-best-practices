@@ -2303,7 +2303,7 @@
 <tbody>
 <tr>
 <td><code>ErrorPortAllocation</code></td>
-<td>The <abbr title="Network Address Translation">NAT</abbr> gateway has exhausted its 55,000 simultaneous connections to a single destination. Workloads will fail to establish new connections.</td>
+<td>The <abbr title="Network Address Translation">NAT</abbr> gateway has run out of <a href="https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html">connections per <abbr title="Internet Protocol version 4">IPv4</abbr> address per destination</a> (IP, port, protocol). New connections fail.</td>
 <td>&gt; 0 for 1 period</td>
 </tr>
 <tr>
@@ -2538,6 +2538,9 @@
 </tbody>
 </table>
 <h3 id="vpc-lattice"><abbr title="Virtual Private Cloud">VPC</abbr> Lattice<a class="headerlink" href="#vpc-lattice" title="Permanent link">&para;</a></h3>
+<p><abbr title="Virtual Private Cloud">VPC</abbr> Lattice publishes <a href="https://docs.aws.amazon.com/vpc-lattice/latest/ug/monitoring-cloudwatch.html">CloudWatch metrics</a> to the <code>AWS/VpcLattice</code> namespace. Dimensions separate <abbr title="Virtual Private Cloud">VPC</abbr> Lattice service metrics from <abbr title="Virtual Private Cloud">VPC</abbr> resource metrics.</p>
+<h4 id="services">Services<a class="headerlink" href="#services" title="Permanent link">&para;</a></h4>
+<p>Reported per service and per target group.</p>
 <table>
 <thead>
 <tr>
@@ -2548,27 +2551,76 @@
 </thead>
 <tbody>
 <tr>
-<td><code>RequestCount</code></td>
-<td>Total requests through the service network. Baseline for capacity and cost tracking.</td>
+<td><code>TotalRequestCount</code></td>
+<td>Requests to the service. Baseline for capacity and cost tracking.</td>
 <td>Anomaly detection band</td>
 </tr>
 <tr>
-<td><code>HTTPCode_Target_4XX_Count</code></td>
-<td>Client errors at the target. Elevated counts indicate API contract issues or auth failures.</td>
+<td><code>HTTPCode_4XX_Count</code></td>
+<td>Client errors. Elevated counts indicate API contract issues or auth failures.</td>
 <td>Anomaly detection band</td>
 </tr>
 <tr>
-<td><code>HTTPCode_Target_5XX_Count</code></td>
-<td>Server errors at the target. Direct indicator of backend health problems.</td>
+<td><code>HTTPCode_5XX_Count</code></td>
+<td>Server errors. Direct indicator of backend health problems.</td>
 <td>&gt; threshold for 2 periods</td>
 </tr>
 <tr>
-<td><code>TargetResponseTime</code></td>
-<td>Latency from <abbr title="Virtual Private Cloud">VPC</abbr> Lattice to the target. Degradation affects all consumers on the service network.</td>
+<td><code>RequestTime</code></td>
+<td>Request time in milliseconds (use <code>Average</code> or a percentile). Degradation affects every consumer of the service.</td>
 <td>&gt; SLA threshold or anomaly detection</td>
 </tr>
 </tbody>
 </table>
+<h4 id="vpc-resources"><abbr title="Virtual Private Cloud">VPC</abbr> resources<a class="headerlink" href="#vpc-resources" title="Permanent link">&para;</a></h4>
+<p>Owner metrics go only to the account that owns the resource gateway. Consumer metrics go only to the account that owns the resource endpoint, service-network endpoint, or service network <abbr title="Virtual Private Cloud">VPC</abbr> association.</p>
+<table>
+<thead>
+<tr>
+<th>Side</th>
+<th>Metric</th>
+<th>Why it matters</th>
+<th>Alarm condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Owner</td>
+<td><code>PortAllocationErrors</code> (<code>Sum</code>)</td>
+<td>Connections the gateway couldn't establish for lack of a source port. Usually means it needs more <abbr title="Internet Protocol version 4">IPv4</abbr> addresses per ENI or more Availability Zones.</td>
+<td>&gt; 0 for 1 period</td>
+</tr>
+<tr>
+<td>Owner</td>
+<td><code>PacketsDropped</code> (<code>Sum</code>)</td>
+<td>Packets the gateway dropped. A sustained rise can mean the resource is unhealthy or unreachable.</td>
+<td>Sustained increase over 3 periods</td>
+</tr>
+<tr>
+<td>Owner</td>
+<td><code>ActiveFlows</code> (<code>Average</code> or <code>Maximum</code>)</td>
+<td>Tracked flows, idle ones included. Leading indicator against the capacity you sized for.</td>
+<td>Compare against sized capacity, per resource configuration and Availability Zone</td>
+</tr>
+<tr>
+<td>Consumer</td>
+<td><code>NewFlows</code> (<code>Sum</code>)</td>
+<td>New connections to the resource. A drop to zero catches an unreachable resource before the application does.</td>
+<td>Drop to zero, always-on consumers only (see below)</td>
+</tr>
+<tr>
+<td>Consumer</td>
+<td><code>PacketsDropped</code> (<code>Sum</code>)</td>
+<td>Packets dropped on the path to the resource. A sustained rise points to a connectivity issue between consumer and resource.</td>
+<td>Sustained increase over 3 periods</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Metrics are reported only for minutes with traffic.</strong> An unreachable resource sends no data points, so a <code>NewFlows</code> alarm fires only if missing data is treated as breaching, which also fires during idle periods. Use it only for consumers with constant traffic.</li>
+<li><strong>Aggregates hide the constraint.</strong> The connection limit applies per destination IP, so watch <code>ActiveFlows</code> per resource configuration and Availability Zone, not gateway-wide. A group configuration reports the sum of its children, and dimension sets can't be combined (for example, gateway with service network resource association). Anomaly detection shows deviation from normal, not distance from capacity, so <code>PortAllocationErrors</code> is the authoritative signal.</li>
+</ul>
+<p><strong><em>Key insight:</em></strong> <em><code>PortAllocationErrors</code> can't be fixed in place. <abbr title="Internet Protocol version 4">IPv4</abbr> addresses per ENI and Availability Zones are set at creation, so the remediation is a new gateway with its resource configurations recreated. Alarm on it to plan the replacement, and <a href="../../connectivity/within-aws/#size-the-resource-gateway-for-your-connection-volume">size the gateway for growth up front</a>.</em></p>
 <h2 id="best-practices">Best Practices<a class="headerlink" href="#best-practices" title="Permanent link">&para;</a></h2>
 <h3 id="alarm-design">Alarm design<a class="headerlink" href="#alarm-design" title="Permanent link">&para;</a></h3>
 <h4 id="alarm-on-state-changes-not-just-thresholds">Alarm on state changes, not just thresholds<a class="headerlink" href="#alarm-on-state-changes-not-just-thresholds" title="Permanent link">&para;</a></h4>
@@ -2587,7 +2639,7 @@
 <p>Static thresholds require constant tuning as traffic patterns change. CloudWatch <a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Anomaly_Detection.html">anomaly detection</a> builds a model of expected behavior and alerts when metrics deviate from the learned pattern. This is particularly effective for:</p>
 <ul>
 <li><code>BytesIn</code>/<code>BytesOut</code> on Transit Gateway and <abbr title="Network Address Translation">NAT</abbr> gateway (traffic follows daily/weekly patterns)</li>
-<li><code>RequestCount</code> on <abbr title="Application Load Balancer">ALB</abbr> and <abbr title="Virtual Private Cloud">VPC</abbr> Lattice (application traffic has predictable cycles)</li>
+<li><code>RequestCount</code> on <abbr title="Application Load Balancer">ALB</abbr> and <code>TotalRequestCount</code> on <abbr title="Virtual Private Cloud">VPC</abbr> Lattice (application traffic has predictable cycles)</li>
 <li><code>NewFlowCount</code> on <abbr title="Network Load Balancer">NLB</abbr> (connection rates correlate with business activity)</li>
 </ul>
 <p>Anomaly detection costs the same as a standard alarm but adapts automatically to traffic growth, seasonal patterns, and baseline shifts. Use a band width of 2 standard deviations for most networking metrics — tight enough to catch real anomalies, loose enough to avoid false positives during normal variance.</p>
@@ -2643,6 +2695,7 @@
 <h4 id="deploy-a-centralized-monitoring-account">Deploy a centralized monitoring account<a class="headerlink" href="#deploy-a-centralized-monitoring-account" title="Permanent link">&para;</a></h4>
 <p>In a multi-account environment, networking resources are distributed across shared-services accounts, workload accounts, and connectivity accounts. The networking team needs a single pane of glass.</p>
 <p>Use <a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Unified-Cross-Account.html">CloudWatch cross-account observability</a> to designate a monitoring account that can view metrics, logs, and traces from all source accounts. Configure this at the AWS Organizations level so new accounts are automatically enrolled.</p>
+<p>Enroll every account that owns networking resources, not only the networking account. Metrics land in the account that owns the resource, which is often not the account that owns the network. For example, <abbr title="Virtual Private Cloud">VPC</abbr> Lattice resource metrics go to the accounts that own the resource gateway and the consumer endpoints, not to the service network owner, so a central team that owns only the service networks sees nothing without them.</p>
 <p>The monitoring account hosts:</p>
 <ul>
 <li>Cross-account dashboards showing all networking service health</li>
@@ -2665,7 +2718,7 @@
 <ul>
 <li><strong><abbr title="Application Load Balancer">ALB</abbr>/<abbr title="Network Load Balancer">NLB</abbr></strong>: Monitor <code>IPv6ProcessedBytes</code> and <code>IPv6RequestCount</code> separately from their <abbr title="Internet Protocol version 4">IPv4</abbr> counterparts. A failure in the <abbr title="Internet Protocol version 6">IPv6</abbr> path won't show up in aggregate metrics if <abbr title="Internet Protocol version 4">IPv4</abbr> traffic dominates.</li>
 <li><strong><abbr title="Network Address Translation">NAT</abbr> gateway</strong>: NAT64 metrics (<code>BytesOutToDestination</code> for <abbr title="Internet Protocol version 6">IPv6</abbr>-to-<abbr title="Internet Protocol version 4">IPv4</abbr> translation) track a different failure mode than standard <abbr title="Network Address Translation">NAT</abbr>. Monitor both paths.</li>
-<li><strong><abbr title="Virtual Private Cloud">VPC</abbr> Lattice</strong>: Dual-stack service networks carry both <abbr title="Internet Protocol version 4">IPv4</abbr> and <abbr title="Internet Protocol version 6">IPv6</abbr> traffic. Monitor per-protocol error rates to catch <abbr title="Internet Protocol version 6">IPv6</abbr>-specific routing issues.</li>
+<li><strong><abbr title="Virtual Private Cloud">VPC</abbr> Lattice</strong>: <abbr title="Virtual Private Cloud">VPC</abbr> Lattice metrics have no IP address family dimension, so an <abbr title="Internet Protocol version 6">IPv6</abbr>-specific failure on a dual-stack service network or resource gateway does not show up separately in CloudWatch. Use access logs, which record the source and target IP addresses of each request or connection, to break traffic down by address family. <code>PortAllocationErrors</code> on a resource gateway usually reflects <abbr title="Internet Protocol version 4">IPv4</abbr> sizing (the number of <abbr title="Internet Protocol version 4">IPv4</abbr> addresses per ENI), while <abbr title="Internet Protocol version 6">IPv6</abbr> addresses on a resource gateway are assigned automatically and are not sized.</li>
 </ul>
 <h4 id="configure-ipv6-specific-health-checks">Configure <abbr title="Internet Protocol version 6">IPv6</abbr>-specific health checks<a class="headerlink" href="#configure-ipv6-specific-health-checks" title="Permanent link">&para;</a></h4>
 <p>For services that support <abbr title="Internet Protocol version 6">IPv6</abbr> health checks (<abbr title="Application Load Balancer">ALB</abbr>, <abbr title="Network Load Balancer">NLB</abbr>), configure health checks over both protocols when targets are dual-stack. An <abbr title="Internet Protocol version 4">IPv4</abbr> health check passing doesn't guarantee the <abbr title="Internet Protocol version 6">IPv6</abbr> path is functional — different security groups, NACLs, or routing may apply to each address family.</p>
@@ -2742,6 +2795,10 @@
 <tr>
 <td><abbr title="Network Address Translation">NAT</abbr> gateway <code>ErrorPortAllocation</code> &gt; 0</td>
 <td>Scale out by provisioning additional <abbr title="Network Address Translation">NAT</abbr> gateways and updating route tables</td>
+</tr>
+<tr>
+<td><abbr title="Virtual Private Cloud">VPC</abbr> Lattice resource gateway <code>PortAllocationErrors</code> &gt; 0</td>
+<td>Notify the gateway owner and open a planned replacement. A resource gateway cannot scale out in place, so do not attach scale-out automation to this alarm</td>
 </tr>
 <tr>
 <td><abbr title="Application Load Balancer">ALB</abbr> <code>HealthyHostCount</code> &lt; minimum</td>
@@ -2899,7 +2956,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 19, 2026 22:07:05 UTC">November 19, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 3, 2026 22:59:43 UTC">December 3, 2026</span>
   </span>
 
     
