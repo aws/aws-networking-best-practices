@@ -280,7 +280,7 @@ Site-to-Site VPN is the fastest way to establish hybrid connectivity. It is comm
 
     ---
 
-    VPN tunnels support IPv4 or IPv6 inside addresses. Dual-stack communication requires separate VPN tunnels for each protocol.
+    VPN connections carry IPv4 or IPv6 traffic inside the tunnels. Dual-stack requires a separate VPN connection for each protocol.
 
 </div>
 
@@ -294,23 +294,24 @@ Every VPN connection provides two IPsec tunnels, but both terminate on AWS endpo
 
 A VPN to a virtual private gateway reaches exactly one VPC. A VPN to a Transit Gateway or AWS Cloud WAN core network reaches every VPC the hub routes to, with segmentation applied through route tables or network policy. For any environment with more than one VPC, terminate VPN on a Transit Gateway or AWS Cloud WAN.
 
-This also enables Large tunnels (5 Gbps per tunnel), Accelerated VPN, and ECMP across multiple VPN attachments, none of which are available on virtual private gateway VPN.
+This also enables Large tunnels (5 Gbps per tunnel) and ECMP across multiple VPN attachments, neither of which is available on virtual private gateway VPN. Accelerated VPN additionally requires a Transit Gateway.
 
-#### Use VPN Concentrator for many low-bandwidth sites
+#### Match the VPN option to the site profile
 
-[VPN Concentrator](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpn-concentrator-attachments.html) addresses the many-branches use case: many sites, each with modest bandwidth needs, where provisioning a dedicated VPN connection per site creates Transit Gateway attachment sprawl and per-connection cost that doesn't match the workload. A VPN Concentrator attachment aggregates up to 100 sites (each under 100 Mbps) into a single Transit Gateway attachment, with 5 Gbps aggregate per Concentrator and up to 5 Concentrators per Transit Gateway.
+Standard Site-to-Site VPN connections fit most sites. Two profiles call for a different option:
 
-Reach for VPN Concentrator when you have around 25 or more remote sites fitting the low-bandwidth profile (retail chains, hotels, healthcare branches, distributed field offices). The Concentrator runs BGP-only routing and provides AZ-redundant endpoints, so operationally it looks like one attachment with consistent routing policies and security rules applied across all connected sites, instead of a per-site connection to manage. For a handful of sites, or for sites that need more than 100 Mbps, stick with standard Site-to-Site VPN connections.
-
-#### Use Accelerated VPN for distant sites
-
-For branch offices or data centers far from the AWS Region, Accelerated VPN routes traffic through the AWS Global Accelerator edge network instead of the public internet. The improvement in jitter and throughput is meaningful for latency-sensitive or bandwidth-sensitive hybrid workloads, and enabling it is a per-connection toggle.
-
-Accelerated VPN is most valuable when the AWS Region isn't in the same continent as the site or when internet routing between the site and the Region is historically unreliable.
+* **Many low-bandwidth sites**: [VPN Concentrator](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpn-concentrator-attachments.html) aggregates up to 100 sites, each under 100 Mbps, into one Transit Gateway attachment instead of one connection and attachment per site. It runs BGP-only routing on AZ-redundant endpoints, so routing policies and security rules apply consistently across all sites. Consider it from around 25 sites that fit this profile, such as retail chains, hotels, healthcare branches or field offices. For a handful of sites, or sites that need more than 100 Mbps, use standard connections.
+* **Distant sites**: [Accelerated VPN](https://docs.aws.amazon.com/vpn/latest/s2svpn/accelerated-vpn.html) routes traffic through the AWS Global Accelerator edge network instead of the public internet, reducing jitter and improving throughput. It matters most when the site is on a different continent from the Region or internet routing between them is unreliable. Acceleration is available only on connections attached to a Transit Gateway and can't be turned on or off after creation, so decide when you create the connection.
 
 #### Plan IPv6 from the start
 
-VPN tunnels support IPv4 or IPv6 inside addresses, but a single tunnel carries one protocol. If you need both, provision dual-stack by creating one tunnel for IPv4 and another for IPv6 within the same connection configuration, and account for that in bandwidth and tunnel-count planning.
+A Site-to-Site VPN connection carries either IPv4 or IPv6 traffic inside its tunnels, not both, so dual-stack needs a separate connection for each protocol. Account for that in connection and attachment planning. You can't enable IPv6 on an existing connection, only replace it, and virtual private gateways don't carry IPv6 traffic, so decide before you create the connection.
+
+#### Add a post-quantum key exchange to IKEv2 tunnels
+
+Traffic recorded today can be decrypted later if quantum computers break the Diffie-Hellman exchange that derives the tunnel keys. Where data must stay confidential for years, or policy requires post-quantum cryptography, add an [additional key exchange round](https://docs.aws.amazon.com/vpn/latest/s2svpn/tunnel-configure.html) (RFC 9370) in both phase 1 and phase 2 that permits only ML-KEM methods (35, 36 or 37). The tunnel keys then derive from both exchanges, so the classical Diffie-Hellman exchange stays in place. A round that also permits classical groups can negotiate one of them and add no post-quantum protection. It costs nothing extra and needs IKEv2, so make it the default for new connections whose customer gateway supports it. On a VPN over Direct Connect, this is how the IPsec overlay meets a post-quantum encryption baseline.
+
+Set a round to `required` once the customer gateway supports it. Use `optional` only to migrate existing tunnels: with it, a device that can't negotiate ML-KEM brings the tunnel up on Diffie-Hellman alone, with no error. Confirm with `GetActiveVpnTunnelStatus` that both tunnels negotiated the round, then switch to `required`. Each change interrupts the tunnel for up to several minutes, so modify one tunnel at a time while traffic runs on the other.
 
 #### Monitor tunnel state, BGP sessions, and enable Site-to-Site VPN logs
 
@@ -334,7 +335,7 @@ Site-to-Site VPN is **not** the right choice when you need predictable latency b
 
 | Combination | Site-to-Site VPN handles | Other service handles |
 | --- | --- | --- |
-| **VPN + AWS Direct Connect** | IPsec overlay on top of Direct Connect when MACsec is not available or layer-3 encryption is required | Private path into AWS |
+| **VPN + AWS Direct Connect** | IPsec overlay on top of Direct Connect when MACsec is not available or layer-3 encryption is required, including post-quantum key exchange (see [Add a post-quantum key exchange to IKEv2 tunnels](#add-a-post-quantum-key-exchange-to-ikev2-tunnels)) | Private path into AWS |
 | **VPN + Route 53 private endpoint health checks** | Encrypted path from a health check source VPC to on-premises targets | Health detection and DNS failover for private hosted zone records between AWS and on-premises endpoints. The check runs over the VPN, so losing the VPN path marks the target unhealthy even when it is up. Run both tunnels with dynamic routing, so that a single tunnel failure doesn't fail the check. See [DNS Architecture](../foundation/dns.md#treat-the-network-path-from-the-source-as-part-of-the-check) for the access rules |
 
 ### Documentation
