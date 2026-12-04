@@ -100,6 +100,7 @@ Cross-AZ data transfer within a Region is charged per-GB in each direction (doub
 The goal is not to eliminate cross-AZ traffic (that would mean single-AZ deployment, which is unacceptable for production). The goal is to keep *unnecessary* cross-AZ traffic out of the data path:
 
 * **Use AZ-aware service discovery** (Cloud Map with health checks, or VPC Lattice's built-in Availability Zone affinity) so that services prefer same-AZ targets when healthy targets exist locally.
+* **Use Route 53 AZ-affinity records** for names that clients resolve through VPC Resolver, so each client gets a record for its own Availability Zone. See [Use AZ-affinity records to keep queries in their Availability Zone](dns.md#use-az-affinity-records-to-keep-queries-in-their-availability-zone).
 * **Disable cross-zone load balancing on NLB** when client distribution is roughly uniform across Availability Zones. This keeps traffic zonal by default. ALB has cross-zone on by default and that's usually correct for ALB (because ALB's value is L7 routing, not zonal affinity).
 * **Place caches (ElastiCache, DAX) in every Availability Zone** where application instances run. A cache miss that crosses Availability Zones defeats the purpose of caching.
 * **Use VPC Flow Logs with Availability Zone metadata** to identify the largest cross-AZ traffic flows and target them for optimization.
