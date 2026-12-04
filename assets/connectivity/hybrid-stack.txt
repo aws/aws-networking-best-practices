@@ -1,5 +1,5 @@
 DIAGRAM: Hybrid and Multi-Cloud Stack
-PURPOSE: Shows the recommended hybrid/multi-cloud connectivity stack in three tiers: Client communication (Verified Access, Client VPN), Multi-cloud (AWS Interconnect - multicloud, Partner-based), and Hybrid connectivity (Direct Connect, VPN, SD-WAN). Represents the building-your-stack view.
+PURPOSE: Shows the recommended hybrid/multi-cloud connectivity stack in three tiers: Client communication (Verified Access, Client VPN), Multi-cloud (AWS Interconnect - multicloud, Partner-based), and Hybrid connectivity (Direct Connect, AWS Interconnect - last mile, VPN, SD-WAN). Represents the building-your-stack view.
 LAYOUT: top-to-bottom (three stacked tiers)
 WIDTH: 700px maximum readable width
 
@@ -22,8 +22,9 @@ Multi-cloud:
 
 Hybrid connectivity:
 - Direct Connect: AWS icon "AWS Direct Connect", fill purple (#8C4FFF), label "AWS Direct Connect\nPrimary private path"
+- Interconnect last mile: AWS Interconnect product icon (embedded image, same as the multicloud node), label "AWS Interconnect - last mile\nManaged path where a\nprovider covers your metro"
 - VPN: AWS icon "AWS Site-to-Site VPN", fill purple (#8C4FFF), label "AWS Site-to-Site VPN\nFast-start or IPsec over DX\nwhen MACsec unavailable"
-- SD-WAN: AWS icon "AWS Transit Gateway", fill blue (#2563eb), label "SD-WAN Connect attachments\nfor existing SD-WAN overlays"
+- SD-WAN: AWS icon "AWS Transit Gateway", fill blue (#2563eb), label "SD-WAN Connect attachments\nfor existing\nSD-WAN overlays"
 
 CONNECTIONS:
 - No connections (stack/tier reference diagram)
@@ -35,5 +36,6 @@ NOTES:
 - Each tier shows the recommended services for that concern
 - Include brief context in labels about when to use each option
 - All icons are 78x78 with labels below, centered
-- The two-node tiers (Client communication, Multi-cloud) share the same two column positions so nodes align vertically across tiers; the three-node Hybrid tier is evenly distributed across the same width
-- The Interconnect node uses the dedicated AWS Interconnect icon as an embedded image because the shape is not in the drawio AWS icon library; every other node uses a library AWS resource icon
+- The two-node tiers (Client communication, Multi-cloud) share the same two column positions so nodes align vertically across tiers; the four-node Hybrid tier (Direct Connect, Interconnect last mile, VPN, SD-WAN) is evenly distributed across the same width, with sublabels wrapped so adjacent labels do not touch at 700px width
+- Both Interconnect nodes (multicloud and last mile) use the dedicated AWS Interconnect icon as an embedded image because the shape is not in the drawio AWS icon library, and no separate last mile icon is confirmed; every other node uses a library AWS resource icon
+- Both AWS Interconnect offerings attach to a Direct Connect gateway on the AWS side. Do not draw a gateway node or connections in this tier diagram; if a gateway is ever drawn, draw it for both offerings

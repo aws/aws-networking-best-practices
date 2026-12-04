@@ -2132,7 +2132,7 @@
 <h3 id="aws-architecture-icons">AWS Architecture Icons<a class="headerlink" href="#aws-architecture-icons" title="Permanent link">&para;</a></h3>
 <p>Use the <a href="https://aws.amazon.com/architecture/icons/">most recent set of AWS Architecture Icons</a> in any architecture diagrams. Only use icons for what they actually represent.</p>
 <h3 id="format-and-tooling">Format and tooling<a class="headerlink" href="#format-and-tooling" title="Permanent link">&para;</a></h3>
-<p>Provide architecture diagrams in PNG file format with a light neutral background, such as white. Leave a border of 8px around all elements. Each diagram needs to be accompanied by the source in <a href="https://www.drawio.com/">draw.io</a> format to allow future modifications.</p>
+<p>Provide architecture diagrams in PNG file format with a transparent background, so they work in both light and dark mode (see <a href="#light-and-dark-mode-compatibility">Light and dark mode compatibility</a>). Leave a border of 8px around all elements. Each diagram needs to be accompanied by the source in <a href="https://www.drawio.com/">draw.io</a> format to allow future modifications.</p>
 <h4 id="file-organization">File Organization<a class="headerlink" href="#file-organization" title="Permanent link">&para;</a></h4>
 <p>Store files using this structure:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>content/
@@ -2169,7 +2169,7 @@
 </figcaption>
 </figure>
 <h3 id="accessibility">Accessibility<a class="headerlink" href="#accessibility" title="Permanent link">&para;</a></h3>
-<p>Create architecture diagrams with accessibility in mind. Text (or lines) and the background should have a contrast ratio of <a href="https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html">at least 4.5:1</a>. Generally, white or black on a strongly contrasting background is the best choice.</p>
+<p>Create architecture diagrams with accessibility in mind. Text (or lines) and the background should have a contrast ratio of <a href="https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html">at least 4.5:1</a>. Diagrams use a transparent background, so follow the text color rule in <a href="#light-and-dark-mode-compatibility">Light and dark mode compatibility</a>. The examples below show contrast ratios against a white background.</p>
 <h4 id="accessibility-examples">Accessibility Examples<a class="headerlink" href="#accessibility-examples" title="Permanent link">&para;</a></h4>
 <p><strong>Good contrast combinations:</strong></p>
 <ul>
@@ -2197,7 +2197,7 @@
 <p>Use the following guidance to align your diagram's style with AWS' visual style and language. Does your diagram check off all these element guidelines?</p>
 <ul>
 <li>
-<p><strong>Background Color</strong>: Use white (#FFFFFF) as the background color. Do not leave the background transparent.</p>
+<p><strong>Background Color</strong>: Leave the background transparent. Do not add a white or colored background, because the site renders diagrams on both light and dark color schemes.</p>
 </li>
 <li>
 <p><strong>Lines and arrows</strong>: Lines should have a minimum thickness/width of 1 pt. Use solid lines for primary connections and containers. Secondary connections and containers can be represented as Dashed lines. For arrow pointer styles use open arrow pointers over closed ones.</p>
@@ -2206,7 +2206,7 @@
 <p><strong>Colors</strong>: Do not modify the colors provided by official icon libraries - use as is because they contain semantic meaning (e.g., certain colors represent a service category). If you need to add additional colors to your diagram, make sure the color values are included within the <a href="https://design.amazon.com/styleguide/9188F3F120Af/aws/visual-identity/color/">AWS Brand color palette</a>.</p>
 </li>
 <li>
-<p><strong>Typography (fonts)</strong>: Use the weight Regular in most cases. Bold can be used to provide extra emphasis if needed. Do not use Thin or Light (they fail accessibility standards below most diagram-needed font sizes). The minimum font size should be 12px. Use the color #16191F or #000000 for most icon/illustration labels. In diagrams <em>italics</em> is preferred over <ins>underlines</ins>. (In a diagram with arrows/lines, underlines can add unnecessary visual noise).</p>
+<p><strong>Typography (fonts)</strong>: Use the weight Regular in most cases. Bold can be used to provide extra emphasis if needed. Do not use Thin or Light (they fail accessibility standards below most diagram-needed font sizes). The minimum font size should be 12px. Use the color #7E7E7E for icon/illustration labels and any other text that sits directly on the transparent background. In diagrams <em>italics</em> is preferred over <ins>underlines</ins>. (In a diagram with arrows/lines, underlines can add unnecessary visual noise).</p>
 </li>
 <li>
 <p><strong>Labels and text</strong>: Center align the label with the icon and place it under the icon. Do not embed explanatory text into images - it neither accessible nor localizable. Use only short labels for each illustrative object or icon. If you'd like to highlight specific parts of the diagram with explanatory text, use callouts. This is better for accessibility, localization, and regional compliance.</p>
@@ -2270,7 +2270,7 @@
 <p>Before submitting diagrams:</p>
 <ul class="task-list">
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Uses latest AWS Architecture Icons</li>
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> PNG format with white background</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> PNG format with transparent background</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Includes matching .drawio source file</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Text contrast ratio ≥ 4.5:1</li>
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Font size ≥ 12px</li>
@@ -2375,7 +2375,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 2, 2026 22:52:28 UTC">November 2, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 4, 2026 03:23:29 UTC">December 4, 2026</span>
   </span>
 
     
