@@ -52,7 +52,7 @@ Example image caption - [Drawio Source](../assets/community/Example.drawio)
 
 ### Accessibility
 
-Create architecture diagrams with accessibility in mind. Text (or lines) and the background should have a contrast ratio of [at least 4.5:1](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html). Generally, white or black on a strongly contrasting background is the best choice.
+Create architecture diagrams with accessibility in mind. Text (or lines) and the background should have a contrast ratio of [at least 4.5:1](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html). Diagrams use a transparent background, so follow the text color rule in [Light and dark mode compatibility](#light-and-dark-mode-compatibility). The examples below show contrast ratios against a white background.
 
 #### Accessibility Examples
 
