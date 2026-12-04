@@ -174,19 +174,22 @@ Avoid flat namespaces where hundreds of records pile into a single zone. Avoid o
 
 #### Use AZ-affinity records to keep queries in their Availability Zone
 
-Traffic that crosses Availability Zones adds latency and cross-AZ data transfer charges. [AZ-affinity routing](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-azaffinity.html) answers each query with the record for the Availability Zone the query comes from. Create one record per Availability Zone, all with the same name and type. Route 53 answers with the first healthy record in this order: Availability Zone, Zone Group, Region, Partition, then Global. Skip any level you don't need, but always create a Global record. Without one, a query from a location with no matching record gets an empty answer (NODATA) instead of an address.
+Traffic that crosses Availability Zones adds latency and data transfer charges. [AZ-affinity routing](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-azaffinity.html) answers each query with the record for the Availability Zone it comes from. Use it when each Availability Zone has its own endpoint, such as instances or separate load balancers, and clients resolve through VPC Resolver.
 
-* **Use Availability Zone IDs, not names.** An Availability Zone name such as `us-east-1a` maps to a different physical zone in each account. Use the ID, such as `use1-az1`, so the records in a shared private hosted zone resolve correctly for every account that consumes them.
-* **Attach a health check to every record.** A record without a health check always counts as healthy, so Route 53 never falls back past it. If every record that matches a query is unhealthy, Route 53 still answers with the most specific of them. For an alias record, set Evaluate target health instead.
-* **Publish the IPv6 group alongside the IPv4 group.** Records in a group share one name and one type, so a dual-stack service needs zonal `A` records and zonal `AAAA` records. Zonal `A` records without zonal `AAAA` records leave IPv6 clients without a zonal answer, and without a Global `AAAA` record they get no answer at all.
-* **Use the same TTL across the group.** A longer TTL delays clients that keep an old answer after Route 53 stops returning a record because it is unhealthy.
-* **A Partition record matters only for queries from other Regions.** It is the fallback for queries from any Region in the partition, and clients in the same Region are covered by their Region record.
-* **Know the limits.** AZ-affinity routing doesn't support Local Zones, Wavelength Zones, Outposts, or Traffic Flow policies. It picks which record to answer with; it isn't access control, so don't use it to hide a value. Queries that don't come through VPC Resolver, such as queries from the internet, match only the Global record. For a single Network Load Balancer, see [Load balancing](../application-networking/load-balancing.md) before you add Route 53 records in front of it.
-* **Test from each Availability Zone.** The DNS checking tool in the Route 53 console and the `TestDNSAnswer` API don't support these records. Test from an instance in each Availability Zone you created records for, and send queries to VPC Resolver rather than to the hosted zone's name servers.
+All records in a group share one name and type, and Route 53 answers with the first healthy one in this order: Availability Zone, Zone Group (the Availability Zone's group, such as `us-east-1-zg-1`), Region, Partition, then Global. Start with one record per Availability Zone, a Region record, and a Global record. Without the Region record, an unhealthy zonal record falls straight to Global. A Region record that lists every zonal IP address keeps returning the failed one, so make it an alias to health-checked records with Evaluate target health set, or point it at an endpoint that drops unhealthy targets itself, such as a load balancer. Without a Global record, unmatched queries get an empty answer (NODATA).
 
-Budget for the health check on each zonal record, which is billed under [Route 53 pricing](https://aws.amazon.com/route53/pricing/). The saving is the cross-AZ data transfer that the zonal answers avoid.
+* **Use Availability Zone IDs, not names.** A name such as `us-east-1a` maps to a different zone in each account; an ID such as `use1-az1` doesn't.
+* **Attach a health check to every record.** A record without one always counts as healthy, so Route 53 never falls back past it, and if every matching record is unhealthy, Route 53 answers with the most specific anyway. For alias records, set Evaluate target health. Standard health checkers can't reach private IP addresses, so private targets need a [private endpoint health check](#use-private-endpoint-health-checks-for-dns-failover-of-private-and-hybrid-endpoints) in the [account that owns the records](#place-the-health-check-source-in-the-account-that-owns-the-records), or a check based on a CloudWatch alarm.
+* **Publish zonal `AAAA` records alongside zonal `A` records.** A group has one record type, so a dual-stack service needs both sets. Without a Global `AAAA` record, IPv6-only clients get no answer.
+* **Use one short TTL across the group.** Every record must have the same TTL, and a long one keeps clients on a record Route 53 stopped returning because it is unhealthy ([failover TTLs](#use-private-endpoint-health-checks-for-dns-failover-of-private-and-hybrid-endpoints)).
+* **Know the limits.** No Local Zones, Wavelength Zones, Outposts, or Traffic Flow policies, and it isn't access control. Queries that don't come through VPC Resolver, such as queries from the internet, match only the Global record.
+* **Expect hybrid queries to follow the inbound endpoint's Availability Zone.** A query that arrives through a [Resolver inbound endpoint](#design-forwarding-rules-for-hybrid-dns-resolution) gets the record for the Availability Zone of the endpoint IP address that received it. Put endpoint IP addresses in every Availability Zone that has a zonal record, and spread on-premises forwarders across all of them.
+* **For a single Network Load Balancer, use NLB Availability Zone DNS affinity.** The [attribute](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-load-balancer-attributes.html) already returns the NLB's IP address in the client's Availability Zone. Use AZ-affinity records between separate endpoints or load balancers ([NLB best practices](../application-networking/load-balancing.md#network-load-balancer-best-practices)).
+* **Test from each Availability Zone.** The console's DNS checking tool and the `TestDNSAnswer` API don't support these records, so query VPC Resolver from an instance in each Availability Zone.
 
-***Key insight:*** *Zonal answers help only queries that come through VPC Resolver. Always create a Global record, so every other query still gets an answer.*
+Each health check is billed per month, plus each optional feature such as HTTPS, string matching, or the fast request interval. Private endpoint health checks add a health check source billed per Availability Zone association per hour ([Route 53 pricing](https://aws.amazon.com/route53/pricing/), [sharing sources](#decide-the-sources-configuration-up-front)). The charges grow with the number of zonal records and the saving with cross-AZ traffic, so for a low-traffic service the checks can cost more than they save.
+
+***Key insight:*** *Zonal answers reach only queries that come through VPC Resolver. The Global record answers everything else.*
 
 ### DNS failover for private and hybrid endpoints
 
@@ -194,7 +197,7 @@ Budget for the health check on each zonal record, which is billed under [Route 5
 
 Amazon Route 53 private endpoint health checks probe a private IP address or domain name over HTTP, HTTPS, or TCP from a health check source: network interfaces that Route 53 places in a VPC you choose. When a target fails, Route 53 marks its records in the private hosted zone unhealthy, and the routing policy answers with a healthy endpoint. Use them for active-passive failover of internal APIs, databases, targets behind internal load balancers, and on-premises endpoints over AWS Direct Connect or AWS Site-to-Site VPN, with no public IP address on the target. They replace a custom loop of a CloudWatch alarm and a Lambda function that updates records through the Route 53 API, which takes minutes to fail over and is code you maintain.
 
-Detection and the record change are designed to take seconds, but clients move only when their cached answer expires. Record TTLs and resolver caching set the failover time clients see, so keep TTLs short on failover records.
+Detection takes about the [request interval times the failure threshold](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-creating-values.html): 90 seconds at the default 30-second interval and threshold of 3. The optional 10-second interval cuts that to about 30 seconds, at an extra charge. Clients then move only when their cached answer expires, so the failover time they see is detection plus the record TTL. Keep TTLs short on failover records.
 
 Private endpoint health checks are **not** the right choice when:
 
@@ -361,6 +364,16 @@ Private endpoint health checks are **not** the right choice when:
 * Failover depends on composite health over several checks (calculated health checks currently can't reference private checks; use a health check based on a CloudWatch alarm)
 * Clients resolve the name through DNS servers that Route 53 doesn't answer for (failover records have no effect for them)
 
+**AZ-affinity records** are the right choice when:
+
+* Each Availability Zone has its own endpoint, such as instances or separate load balancers, and clients should reach the one in their own Availability Zone
+* Clients resolve the name through VPC Resolver
+
+AZ-affinity records are **not** the right choice when:
+
+* The name points to a single Network Load Balancer (use NLB Availability Zone DNS affinity)
+* Clients don't resolve the name through VPC Resolver (they match only the Global record)
+
 **Route 53 Profiles** are the right choice when:
 
 * You operate more than a handful of accounts and need consistent DNS configuration across all of them
@@ -405,6 +418,28 @@ Private endpoint health checks are **not** the right choice when:
     Concepts, DNS views, access control, core network endpoints, sharing, and quotas for Global Resolver.
 
     [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/gr-what-is-global-resolver.html)
+
+</div>
+
+### AZ-affinity routing
+
+<div class="grid cards" markdown>
+
+*   :material-file-document: **AZ-affinity routing**
+
+    ---
+
+    Location types and their fallback order, AZ IDs and Zone Groups, health checks, and considerations such as unsupported location types and testing.
+
+    [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-azaffinity.html)
+
+*   :material-file-document: **Values specific for AZ-affinity records**
+
+    ---
+
+    Record name, type, TTL, location type, and health check values, and the rules they follow across a group of AZ-affinity records.
+
+    [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-values-azaffinity.html)
 
 </div>
 
