@@ -3,13 +3,13 @@
 !!! info "Prerequisites"
     This section assumes familiarity with [Amazon VPC](../foundation/vpc.md) and [AWS Organizations](../foundation/organizations.md). Review those topics first if you're new to AWS networking fundamentals.
 
-Giving authorized users and devices access to internal AWS applications is a distinct architectural concern from infrastructure connectivity, and it works the same whether or not your environment has hybrid connectivity. There are two approaches, and they differ in what the user is given.
+AWS offers two ways to give users access to private applications: network access, which places the device on the network, and zero-trust application access, which exposes one application per policy decision. Both work the same whether or not your environment has hybrid connectivity, and they differ in what the user is given.
 
 **Network access** gives the user a place on the network. The device receives an IP address, and what it can reach is decided by routes and authorization rules, so reachability is broad and standing for the life of the connection. It fits administrators who work across many hosts and ports, non-TCP protocols, and applications that identify clients by IP address. In AWS, [AWS Client VPN](#aws-client-vpn) provides it.
 
 **Zero-trust application access** gives the user access to an application, never to the network. Every request is authenticated and authorized against identity and device posture, and the application is reachable only through that policy point, so a compromised credential or device exposes one application, not a network range. The policy point can be run by AWS, with [AWS Verified Access](#aws-verified-access), or by a [partner Security Service Edge (SSE) solution](#partner-sse-solutions), which applies the same policy to private, SaaS, and internet access. A partner SSE solution reaches your AWS network through [Amazon VPC SSE connect](#managed-connectivity-with-amazon-vpc-sse-connect), a managed attachment to your Transit Gateway or Cloud WAN network, or through [connectivity you build yourself](#self-built-connectivity-to-the-provider).
 
-For new application access, prefer zero-trust application access. It scales better across many applications and users, removes the burden of maintaining VPN clients and endpoint certificates, and enforces per-request policy that is hard to replicate at the network layer. Choose the option by where your access policy already lives. If your users and branches already go through an SSE provider, extend that provider to AWS rather than adding a second policy point, and connect it through SSE connect when it is a [supported partner](https://docs.aws.amazon.com/network-manager/latest/sse-connect/sse-connect-getting-started.html); keep self-built connectivity for providers or Regions that SSE connect doesn't cover yet. Otherwise, start with Verified Access. Keep network access for the cases that genuinely need it.
+For new application access, prefer zero-trust application access. It scales better across many applications and users, removes the burden of maintaining VPN clients and endpoint certificates, and enforces per-request policy that is hard to replicate at the network layer. Choose the option by where your access policy already lives. If your users and branches already go through an SSE provider, extend that provider to AWS rather than adding a second policy point, and connect it through SSE connect when the provider is generally available; keep self-built connectivity for providers in preview, or providers and Regions that SSE connect doesn't cover yet. Otherwise, start with Verified Access. Keep network access for the cases that genuinely need it.
 
 ## AWS Client VPN
 
@@ -83,22 +83,29 @@ The [Client VPN and Verified Access interoperability patterns](https://aws.amazo
 
 ## Partner SSE solutions
 
-A Security Service Edge (SSE) provider delivers zero-trust access to private applications together with secure internet and SaaS access, from one policy point that the provider operates. Users and branches connect to the provider solution, the solution authenticates them, applies policy and inspects traffic, and can apply source NAT. Allowed traffic for private applications is then forwarded into your AWS network. The AWS design decision is how that traffic reaches your network: through Amazon VPC SSE connect, the managed option and the recommended one for supported partners, or through connectivity you build and operate yourself.
+A Security Service Edge (SSE) provider delivers zero-trust access to private applications together with secure internet and SaaS access, from one policy point that the provider operates. Users and branches connect to the provider solution, the solution authenticates them, applies policy and inspects traffic, and can apply source NAT. Allowed traffic for private applications is then forwarded into your AWS network. The AWS design decision is how that traffic reaches your network: through Amazon VPC SSE connect, the managed option and the recommended one for providers that are generally available, or through connectivity you build and operate yourself.
 
 ### Managed connectivity with Amazon VPC SSE connect
 
 [Amazon VPC SSE connect](https://docs.aws.amazon.com/network-manager/latest/sse-connect/what-is-sse-connect.html) connects a Transit Gateway or Cloud WAN core network to an SSE provider through a managed attachment, with no tunnels or connector appliances to operate. The provider peers with SSE connect in the Regions you select, and users reach private applications in any attached network from wherever they enter the provider's service.
 
-AWS provides the connectivity only. User authentication, inspection, security policy, and source NAT are done by the provider, under your agreement with it. Supported providers and Regions differ, and some providers are in preview; check the providers listed in AWS Marketplace for SSE connect ([Get started](https://docs.aws.amazon.com/network-manager/latest/sse-connect/sse-connect-getting-started.html)) before you plan.
+AWS provides the connectivity only. User authentication, inspection, security policy, and source NAT are done by the provider, under your agreement with it. Supported providers and Regions differ; check the providers listed in AWS Marketplace for SSE connect before you plan. Evaluate providers that are in preview before you rely on them, and don't build production user access on them.
 
 ### SSE connect Best Practices
 
+#### Check the attachment prerequisites and split the work by owner
+
+Transit Gateway and Cloud WAN each put their own limits on the SSE connect attachment. Check the limits for the service you use, and agree who owns each step before you create the attachment. In both cases the SSE connect owner creates the attachment.
+
+* **Transit Gateway:** the transit gateway must have encryption support, 1:1 NAT, and policy-based routing disabled ([prerequisites](https://docs.aws.amazon.com/vpc/latest/tgw/create-sse-connect-attachment.html)). If yours uses any of them, keep it as it is and attach SSE connect to a separate transit gateway that you connect to your network. The SSE connect owner is the only one who can delete the attachment. When another account owns the transit gateway, that account shares it through AWS RAM, accepts the attachment, and associates and propagates its routes.
+* **Cloud WAN:** there are no feature prerequisites, but you get one SSE connect attachment per core network, and it serves the whole core network ([limitations](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-sse-attachment.html#cloudwan-sse-attachment-limits)). The core network policy owner adds the network function group, the attachment policy rule, and the `send-to` actions. The attachment's tags can't change after creation, and an attachment without the tag the rule matches shows as available but carries no traffic, so agree the tags with the policy owner first.
+
 #### Decide where the provider's default routes land
 
-The attachment brings `0.0.0.0/0` and `::/0` together with the provider's source NAT ranges, and you can't take the ranges that return traffic needs without the default routes. Anything without a more specific route, east-west included, then goes to the provider, so design user access and internet egress together.
+The attachment brings `0.0.0.0/0` and `::/0` together with the provider's source NAT ranges, when the provider assigns them, and you can't take the ranges that return traffic needs without the default routes. Anything without a more specific route, east-west included, then goes to the provider, so design user access and internet egress together.
 
-* **[Transit Gateway](https://docs.aws.amazon.com/vpc/latest/tgw/route-traffic-sse-connect-attachment.html):** the provider learns the routes of the associated route table, so associate the attachment with one that holds only the application prefixes users should reach, and propagate only into route tables that return traffic to users. An existing static default route keeps precedence, per address family ([route evaluation order](https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html)). Don't create static routes to the attachment.
-* **[Cloud WAN](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-sse-attachment.html):** a `send-to` action both exposes the segment's prefixes to the provider and makes the provider the segment's default path, so decide both per segment; the attachment can't be used with `send-via`, so inter-segment inspection stays on Inspection VPCs. Set its tags right at creation: the attachment can't be modified, and a tag that doesn't match the attachment policy leaves it `Available` with no traffic.
+* **Transit Gateway:** the provider learns the routes of the associated route table, so associate the attachment with one that holds only the application prefixes users should reach, and propagate only into route tables that return traffic to users. An existing static default route keeps precedence, per address family. Don't create static routes to the attachment.
+* **Cloud WAN:** a `send-to` action shares the segment's prefixes with the provider and brings the provider's `0.0.0.0/0` and `::/0` into the segment. More specific routes still take their direct path. Use `send-to` only on segments where egress through the provider is acceptable, or put the applications users reach in a dedicated segment. The attachment can't be used with `send-via`.
 
 #### Plan the prefixes you expose
 
@@ -106,7 +113,7 @@ The provider learns every prefix in the Transit Gateway route table associated w
 
 #### Allow the provider's source NAT ranges
 
-Traffic from users arrives from the provider's source NAT ranges, not from user addresses. Allow those ranges in security groups, network ACLs, host firewalls, and application allowlists. Flow logs show those addresses too, so per-user attribution lives in the provider's logs.
+Traffic from users arrives from the provider's source NAT ranges, not from user addresses. Allow every range listed as type `SNAT` in `GetSseConnectRoutes`, IPv4 and IPv6, in security groups, network ACLs, host firewalls, and application allowlists. Flow logs show those addresses too, so per-user attribution lives in the provider's logs.
 
 #### Confirm routes before moving users
 
@@ -118,7 +125,7 @@ SSE connect charges per Region per hour and per subscribed user per month, as re
 
 ### Self-built connectivity to the provider
 
-Build the connectivity yourself when your provider isn't a supported SSE connect partner, or SSE connect doesn't cover the Regions you need. It is the same routed design as [external security-provider egress](internet.md#external-security-provider-egress), in the other direction: the provider sends user traffic into your network instead of receiving workload traffic from it. Two shapes are common:
+Build the connectivity yourself when your provider isn't supported by SSE connect or is still in preview, or SSE connect doesn't cover the Regions you need. It is the same routed design as [external security-provider egress](internet.md#external-security-provider-egress), in the other direction: the provider sends user traffic into your network instead of receiving workload traffic from it. Two shapes are common:
 
 * **Tunnels from the provider** to Transit Gateway or Cloud WAN over Site-to-Site VPN, or Connect when the provider edge is reached through a VPC-hosted appliance. One set of tunnels serves every network behind the hub.
 * **Provider connector appliances in your VPCs**, which open outbound connections to the provider so that no inbound routing is needed. Each VPC, or group of VPCs, needs its own connector deployment, which becomes hard to operate across many VPCs.
@@ -133,7 +140,7 @@ For the tunnel shape:
 | **Resilience and monitoring** | Use tunnels to separate provider points of presence, with ECMP for equal paths or BGP preference for active/standby. Alarm on [`TunnelState`](../observability/service-monitoring.md#site-to-site-vpn) and confirm advertisements in the provider's BGP view | When a provider location withdraws its routes, users move to the next path only if that path has the right routes and capacity |
 | **Capacity and cost** | Size against per-tunnel throughput and per-attachment route quotas ([Site-to-Site VPN](https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html), [Transit Gateway](https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-quotas.html), [Cloud WAN](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-quotas.html)), and count tunnel and attachment hours, processing, and data transfer out | Tunnels are the throughput and route-scale limit of this design, and you operate them |
 
-When your provider becomes a supported SSE connect partner in your Regions, plan the move to SSE connect: the routing domain and the prefix plan carry over, and the tunnels or connectors go away.
+When your provider becomes generally available on SSE connect in your Regions, plan the move to SSE connect: the routing domain and the prefix plan carry over, and the tunnels or connectors go away.
 
 ## When to use each service
 
@@ -142,7 +149,9 @@ When your provider becomes a supported SSE connect partner in your Regions, plan
 * The organization already routes its users and branches through an SSE provider
 * You want one policy point for private, SaaS, and internet access, enforced by the provider
 
-Connect it through Amazon VPC SSE connect when the provider is a supported partner and your applications are reached through Transit Gateway or Cloud WAN. Use self-built tunnels or connectors only where SSE connect doesn't cover the provider or Region yet.
+Connect it through Amazon VPC SSE connect when the provider is generally available for workforce access and your applications are reached through Transit Gateway or Cloud WAN. Use self-built tunnels or connectors where the provider is in preview, or where SSE connect doesn't cover the provider or Region yet.
+
+A partner SSE solution is **not** the right choice when the organization doesn't route its users through an SSE provider (use Verified Access), or when users need a routable IP address inside the VPC (use Client VPN).
 
 **AWS Verified Access** is the right choice when:
 
