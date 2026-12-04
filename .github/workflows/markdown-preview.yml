@@ -29,9 +29,9 @@ jobs:
 
             const changedFiles = files.filter(f => f.filename.endsWith('.md') && f.filename.startsWith('content/'));
 
-            // Skip preview if multiple markdown files detected (handled by pr-guidelines workflow)
+            // Skip the preview for PRs that change more than one markdown file
             if (changedFiles.length > 1) {
-              console.log(`Skipping preview for ${changedFiles.length} files - multiple file warning will be shown instead`);
+              console.log(`Skipping preview for ${changedFiles.length} files - the preview covers single-file PRs only`);
               return;
             }
 
