@@ -100,7 +100,7 @@ A **subnet** is where routing policy meets IP addressing. Every resource you lau
 
 **Key capabilities:**
 
-*   **Route 53 Profiles** — Bundle and share DNS configuration across all accounts in an OU; new accounts inherit automatically
+*   **Route 53 Profiles** — Group and share DNS configuration across all accounts in an OU; new accounts inherit automatically
 *   **Private hosted zones** — Internal DNS namespaces visible only to associated VPCs; the foundation of service discovery
 *   **Resolver endpoints** — Inbound (on-premises resolves AWS names) and outbound (AWS resolves on-premises names) for hybrid DNS
 *   **DNS Firewall** — Domain-based filtering at the resolution layer; the cheapest and broadest egress control
