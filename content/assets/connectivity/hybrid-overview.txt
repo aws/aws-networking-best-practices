@@ -1,5 +1,5 @@
 DIAGRAM: Hybrid and Multi-Cloud Overview
-PURPOSE: Shows three distinct connectivity concerns side by side: Hybrid Connectivity (Direct Connect, Site-to-Site VPN, SD-WAN), Multi-Cloud Connectivity (AWS Interconnect - multicloud, Partner-based), and Client Communication (Client VPN, Verified Access).
+PURPOSE: Shows three distinct connectivity concerns side by side: Hybrid Connectivity (Direct Connect, AWS Interconnect - last mile, Site-to-Site VPN, SD-WAN), Multi-Cloud Connectivity (AWS Interconnect - multicloud, Partner-based), and Client Communication (Client VPN, Verified Access).
 LAYOUT: top-to-bottom (three groups stacked)
 WIDTH: 700px maximum readable width
 
@@ -11,11 +11,12 @@ GROUPS:
 NODES:
 Hybrid:
 - Direct Connect: AWS icon "AWS Direct Connect", label "AWS Direct Connect\nPrivate circuits"
+- Interconnect last mile: AWS Interconnect product icon (embedded image, same as the multicloud node), label "AWS Interconnect - last mile\nManaged via a\nlast-mile provider"
 - VPN: AWS icon "AWS Site-to-Site VPN", label "AWS Site-to-Site VPN\nEncrypted over internet"
-- SD-WAN: AWS icon "AWS Transit Gateway", label "SD-WAN integration\nvia Transit Gateway or Cloud WAN"
+- SD-WAN: AWS icon "AWS Transit Gateway", label "SD-WAN integration\nvia Transit Gateway\nor Cloud WAN"
 
 Multi-Cloud:
-- Interconnect: AWS Interconnect product icon (embedded image, not a Direct Connect icon), label "AWS Interconnect - multicloud\nfor select CSP"
+- Interconnect: AWS Interconnect product icon (embedded image, not a Direct Connect icon), label "AWS Interconnect - multicloud\nfor select CSP\n(preferred)"
 - Partner: AWS icon "AWS Direct Connect", label "Partner-based Direct Connect\nor VPN over internet"
 
 Client:
@@ -31,3 +32,5 @@ NOTES:
 - Each group uses a different color (blue, purple, green)
 - This is a categorization/overview diagram, not a data flow diagram
 - Services within each group are the options available for that concern
+- The Hybrid group has four nodes (Direct Connect, Interconnect last mile, Site-to-Site VPN, SD-WAN) evenly distributed across the group width; keep sublabels short so adjacent labels do not touch at 700px width
+- Both AWS Interconnect nodes (last mile and multicloud) attach to a Direct Connect gateway on the AWS side. Do not draw a gateway node or connections here; the page prose covers that relationship. If a gateway is ever drawn, draw it for both offerings
