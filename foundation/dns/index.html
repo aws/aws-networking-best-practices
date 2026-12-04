@@ -821,10 +821,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#record-protection-and-health-checks" class="md-nav__link">
+  <a href="#record-protection-hosted-zone-tiers-and-health-checks" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Record protection and health checks
+        Record protection, hosted zone tiers, and health checks
       
     </span>
   </a>
@@ -2080,10 +2080,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#record-protection-and-health-checks" class="md-nav__link">
+  <a href="#record-protection-hosted-zone-tiers-and-health-checks" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Record protection and health checks
+        Record protection, hosted zone tiers, and health checks
       
     </span>
   </a>
@@ -2168,12 +2168,12 @@
 <li>
 <p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91s2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08"/></svg></span> <strong>Route 53 Profiles</strong></p>
 <hr />
-<p>Distribute private hosted zone associations, Resolver forwarding rules, and <abbr title="Domain Name System">DNS</abbr> Firewall rule groups across accounts at the OU level. New accounts inherit <abbr title="Domain Name System">DNS</abbr> configuration automatically.</p>
+<p>Distribute private hosted zone associations, Resolver forwarding rules, and <abbr title="Domain Name System">DNS</abbr> Firewall rule groups across accounts at the OU level. New accounts inherit <abbr title="Domain Name System">DNS</abbr> configuration automatically. A <abbr title="Virtual Private Cloud">VPC</abbr> can take more than one Profile, evaluated in priority order, so the security and networking teams can each own one.</p>
 </li>
 <li>
 <p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 17a2 2 0 0 0 2-2 2 2 0 0 0-2-2 2 2 0 0 0-2 2 2 2 0 0 0 2 2m6-9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2h1V6a5 5 0 0 1 5-5 5 5 0 0 1 5 5v2zm-6-5a3 3 0 0 0-3 3v2h6V6a3 3 0 0 0-3-3"/></svg></span> <strong>Private hosted zones</strong></p>
 <hr />
-<p><abbr title="Domain Name System">DNS</abbr> namespaces visible only to associated VPCs. Used for internal service names, split-horizon <abbr title="Domain Name System">DNS</abbr> (different answers for internal vs. external queries), and custom domain names for <abbr title="Virtual Private Cloud">VPC</abbr> Lattice and PrivateLink endpoints.</p>
+<p><abbr title="Domain Name System">DNS</abbr> namespaces visible only to associated VPCs. Used for internal service names, split-horizon <abbr title="Domain Name System">DNS</abbr> (different answers for internal vs. external queries), and custom domain names for <abbr title="Virtual Private Cloud">VPC</abbr> Lattice and PrivateLink endpoints. The Advanced tier adds Change Guardrails, Change History, and public <abbr title="Domain Name System">DNS</abbr> fallback for names the private zone doesn't define.</p>
 </li>
 <li>
 <p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 15V9h8V4.16L19.84 12 12 19.84V15z"/></svg></span> <strong>Resolver endpoints</strong></p>
@@ -2252,8 +2252,17 @@
 <p><strong><em>Key insight:</em></strong> <em>The access and authorization model, meaning who may query and through which view, drives every other Global Resolver decision. Settle it before Regions, addresses, and logging.</em></p>
 <h3 id="multi-account-dns-sharing">Multi-account <abbr title="Domain Name System">DNS</abbr> sharing<a class="headerlink" href="#multi-account-dns-sharing" title="Permanent link">&para;</a></h3>
 <h4 id="use-route-53-profiles-for-multi-account-dns-distribution">Use Route 53 Profiles for multi-account <abbr title="Domain Name System">DNS</abbr> distribution<a class="headerlink" href="#use-route-53-profiles-for-multi-account-dns-distribution" title="Permanent link">&para;</a></h4>
-<p>Route 53 Profiles let you bundle private hosted zone associations, Resolver forwarding rules, and <abbr title="Domain Name System">DNS</abbr> Firewall rule groups into a single profile that you share via AWS RAM at the OU level. New accounts added to the OU inherit the full <abbr title="Domain Name System">DNS</abbr> configuration automatically — no custom automation, no cross-account Lambda functions, no manual association steps.</p>
+<p>Route 53 Profiles let you group private hosted zone associations, Resolver forwarding rules, and <abbr title="Domain Name System">DNS</abbr> Firewall rule groups into a Profile that you share via AWS RAM at the OU level. New accounts added to the OU inherit the full <abbr title="Domain Name System">DNS</abbr> configuration automatically.</p>
 <p>Without Profiles, sharing <abbr title="Domain Name System">DNS</abbr> configuration across accounts requires per-account private hosted zone associations (one API call per <abbr title="Virtual Private Cloud">VPC</abbr> per hosted zone), per-account forwarding rule shares, and per-account <abbr title="Domain Name System">DNS</abbr> Firewall associations. That automation is fragile and hard to audit. Profiles replace it with a first-class operation.</p>
+<h4 id="split-profiles-by-function-not-by-team">Split Profiles by function, not by team<a class="headerlink" href="#split-profiles-by-function-not-by-team" title="Permanent link">&para;</a></h4>
+<p>A <abbr title="Virtual Private Cloud">VPC</abbr> can be associated with more than one Profile, so a separate team can own a resource type end to end: for example, the security team owns a Profile with the <abbr title="Domain Name System">DNS</abbr> Firewall rule groups, and the networking team owns one with the private hosted zones and Resolver rules. Start with one shared Profile and split only for that reason. Each Profile-<abbr title="Virtual Private Cloud">VPC</abbr> association is billed separately (<a href="https://aws.amazon.com/route53/pricing/">Route 53 pricing</a>), and the number of Profiles per <abbr title="Virtual Private Cloud">VPC</abbr> is limited by a <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/DNSLimitations.html#limits-api-entities-route53-profiles">quota</a> that also counts associations in <code>FAILED</code> or <code>DELETING</code> status. A <abbr title="Virtual Private Cloud">VPC</abbr> at the quota can't take another owner's Profile, so a Profile per application team doesn't scale. For many application teams, keep one shared Profile and delegate with granular <abbr title="Identity and Access Management">IAM</abbr> permissions (see <a href="../../application-networking/service-to-service/#manage-private-hosted-zones-at-scale">Manage private hosted zones at scale</a>).</p>
+<p><abbr title="Virtual Private Cloud">VPC</abbr> Resolver evaluates a <abbr title="Virtual Private Cloud">VPC</abbr>'s Profiles in priority order, lowest value first. For private hosted zones, Resolver rules, and <abbr title="Domain Name System">DNS</abbr> Firewall rule groups, it uses only the first Profile that matches the query and skips the rest, even one with a more specific match (<a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/profiles.html#profiles-priority">how Profile settings are prioritized</a>). <abbr title="Domain Name System">DNS</abbr> Firewall rule groups associated directly with the <abbr title="Virtual Private Cloud">VPC</abbr> are evaluated as well. A block rule in a lower-priority security Profile is never reached if a higher-priority Profile also matches. Zones and rules associated directly with the <abbr title="Virtual Private Cloud">VPC</abbr> compete with the winning Profile's match: the most specific domain wins, and the direct association wins a tie, so leftover direct associations from before the move to Profiles can override a Profile. Query logging is the exception: every Profile logs. Design so that priority never decides the answer:</p>
+<ul>
+<li>Put each resource type, and each Profile-level setting such as DNSSEC validation, in one Profile only.</li>
+<li>Give the <abbr title="Domain Name System">DNS</abbr> Firewall Profile the highest priority (the lowest value) as a safeguard: if someone later adds a <abbr title="Domain Name System">DNS</abbr> Firewall rule group to another Profile, the security Profile's rules are still the ones evaluated.</li>
+<li>Leave gaps between priority values so you can insert a Profile later.</li>
+</ul>
+<p><strong><em>Key insight:</em></strong> <em>Split by resource type, not by team. The first matching Profile hides the rest.</em></p>
 <h4 id="share-dns-views-through-aws-ram-not-route-53-profiles">Share <abbr title="Domain Name System">DNS</abbr> views through AWS RAM, not Route 53 Profiles<a class="headerlink" href="#share-dns-views-through-aws-ram-not-route-53-profiles" title="Permanent link">&para;</a></h4>
 <p>Global Resolver has its own sharing model. A <abbr title="Domain Name System">DNS</abbr> view can be shared through AWS RAM so other accounts can associate their own private hosted zones with it without transferring ownership of the zone or the view (<a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/gr-sharing-dns-views.html">sharing <abbr title="Domain Name System">DNS</abbr> views</a>). This is separate from Route 53 Profiles, which cover VPCs. Four points matter for governance:</p>
 <ul>
@@ -2274,6 +2283,17 @@
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>└── hybrid.internal.example.com (on-premises forwarding)
 </span></code></pre></div>
 <p>Avoid flat namespaces where hundreds of records pile into a single zone. Avoid overly deep hierarchies that create long, unreadable FQDNs. Two to three levels below the root is the sweet spot.</p>
+<h4 id="use-public-dns-fallback-for-split-horizon-zones-instead-of-copying-public-records">Use public <abbr title="Domain Name System">DNS</abbr> fallback for split-horizon zones instead of copying public records<a class="headerlink" href="#use-public-dns-fallback-for-split-horizon-zones-instead-of-copying-public-records" title="Permanent link">&para;</a></h4>
+<p>Without fallback, a private hosted zone answers for its whole domain in every associated <abbr title="Virtual Private Cloud">VPC</abbr>, so every public name that <abbr title="Virtual Private Cloud">VPC</abbr> clients need has to be copied into it and kept in sync. <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zone-private-public-dns-fallback.html">Public <abbr title="Domain Name System">DNS</abbr> fallback</a> removes that copy. It is a setting on a private hosted zone that uses the Advanced tier, off by default, and upgrading the tier doesn't turn it on. The setting propagates asynchronously, and you can check its status. Resolver caches also delay the effect: a name that returned NXDOMAIN shortly before you turn fallback on keeps failing until its negative cache entry expires, and after you turn it off, cached public answers keep resolving until their TTLs expire. <abbr title="Virtual Private Cloud">VPC</abbr> Resolver still checks the private zone first. Only when the zone doesn't contain the queried name at all (NXDOMAIN) does it retry the query against public <abbr title="Domain Name System">DNS</abbr>, wherever the public domain is hosted. The private zone then holds only the names that differ inside AWS. Use it when a private zone overrides a few names of a public domain. The setting covers every <abbr title="Virtual Private Cloud">VPC</abbr> associated with the zone, directly or through Route 53 Profiles, and <abbr title="Domain Name System">DNS</abbr> Firewall rules still apply to queries that fall back.</p>
+<p>Because only a missing name falls back, build the zone around that rule:</p>
+<ul>
+<li><strong>Define every record type for an overridden name.</strong> Once the private zone has any record for <code>app.example.com</code>, it owns that name. A query for a type the zone lacks gets an empty answer (NODATA), not the public record, so a private <code>A</code> record without an <code>AAAA</code> record leaves <abbr title="Internet Protocol version 6">IPv6</abbr> clients with no answer (see <a href="#include-aaaa-records-alongside-a-records-in-private-hosted-zones">Include AAAA records alongside A records</a>). Create <code>AAAA</code>, and <code>MX</code> or <code>TXT</code> where clients query them, alongside each override.</li>
+<li><strong>Copy the apex records clients need, and avoid wildcards.</strong> The zone apex always exists in the private zone because of its SOA and NS records, and a wildcard record matches every name that has no record of its own, so neither falls back. Subdomains the zone delegates with NS records don't fall back either.</li>
+<li><strong>Expect no fallback for a forwarded domain.</strong> A Resolver forwarding rule for the same domain takes precedence, so fallback never runs. Choose either the forwarding rule or fallback for a domain.</li>
+<li><strong>Enable it on every overlapping zone.</strong> With overlapping zones such as <code>example.com</code> and <code>prod.example.com</code>, the setting of the zone that answers for the name applies.</li>
+</ul>
+<p>Keep fallback off when the domain is internal only, or when a missing private name must fail rather than resolve publicly: with fallback on, a mistyped private name can reach a public endpoint. AWS documentation doesn't say how fallback answers appear in Resolver query logs, so validate that before you alarm on NXDOMAIN rates.</p>
+<p><strong><em>Key insight:</em></strong> <em>The private zone is always checked first, and only names it doesn't contain fall back. Once you override a name, define every record type clients need for it, including AAAA.</em></p>
 <h3 id="dns-failover-for-private-and-hybrid-endpoints"><abbr title="Domain Name System">DNS</abbr> failover for private and hybrid endpoints<a class="headerlink" href="#dns-failover-for-private-and-hybrid-endpoints" title="Permanent link">&para;</a></h3>
 <h4 id="use-private-endpoint-health-checks-for-dns-failover-of-private-and-hybrid-endpoints">Use private endpoint health checks for <abbr title="Domain Name System">DNS</abbr> failover of private and hybrid endpoints<a class="headerlink" href="#use-private-endpoint-health-checks-for-dns-failover-of-private-and-hybrid-endpoints" title="Permanent link">&para;</a></h4>
 <p>Amazon Route 53 private endpoint health checks probe a private IP address or domain name over HTTP, HTTPS, or <abbr title="Transmission Control Protocol">TCP</abbr> from a health check source: network interfaces that Route 53 places in a <abbr title="Virtual Private Cloud">VPC</abbr> you choose. When a target fails, Route 53 marks its records in the private hosted zone unhealthy, and the routing policy answers with a healthy endpoint. Use them for active-passive failover of internal APIs, databases, targets behind internal load balancers, and on-premises endpoints over AWS Direct Connect or AWS Site-to-Site <abbr title="Virtual Private Network">VPN</abbr>, with no public IP address on the target. They replace a custom loop of a CloudWatch alarm and a Lambda function that updates records through the Route 53 API, which takes minutes to fail over and is code you maintain.</p>
@@ -2322,7 +2342,7 @@
 <h3 id="dns-security"><abbr title="Domain Name System">DNS</abbr> security<a class="headerlink" href="#dns-security" title="Permanent link">&para;</a></h3>
 <h4 id="deploy-dns-firewall-in-every-vpc">Deploy <abbr title="Domain Name System">DNS</abbr> Firewall in every <abbr title="Virtual Private Cloud">VPC</abbr><a class="headerlink" href="#deploy-dns-firewall-in-every-vpc" title="Permanent link">&para;</a></h4>
 <p>Route 53 Resolver <abbr title="Domain Name System">DNS</abbr> Firewall is the cheapest and broadest egress control in AWS. It evaluates every <abbr title="Domain Name System">DNS</abbr> query made from a <abbr title="Virtual Private Cloud">VPC</abbr> against domain lists (managed threat intelligence lists from AWS, or your own custom lists) and can block, allow, or alert. Because virtually all outbound connections start with a <abbr title="Domain Name System">DNS</abbr> lookup, blocking resolution of a malicious domain prevents the connection from ever being attempted.</p>
-<p>Deploy <abbr title="Domain Name System">DNS</abbr> Firewall rule groups via Route 53 Profiles so every <abbr title="Virtual Private Cloud">VPC</abbr> in the organization gets the same baseline protection. Layer with Network Firewall or third-party inspection for traffic that bypasses <abbr title="Domain Name System">DNS</abbr> (hardcoded IPs, <abbr title="Domain Name System">DNS</abbr>-over-HTTPS).</p>
+<p>Deploy <abbr title="Domain Name System">DNS</abbr> Firewall rule groups via Route 53 Profiles so every <abbr title="Virtual Private Cloud">VPC</abbr> in the organization gets the same baseline protection. If the security team owns <abbr title="Domain Name System">DNS</abbr> Firewall, it can keep the rule groups in its own Profile associated alongside the networking Profile, with the highest priority so no other Profile hides its rules (see <a href="#split-profiles-by-function-not-by-team">Split Profiles by function, not by team</a>). Layer with Network Firewall or third-party inspection for traffic that bypasses <abbr title="Domain Name System">DNS</abbr> (hardcoded IPs, <abbr title="Domain Name System">DNS</abbr>-over-HTTPS).</p>
 <p>Beyond the managed threat lists, an <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/firewall-advanced-automated-allowlists.html">Automated Allowlist rule</a> is the practical route to allow-list mode (permit only approved domains and block the rest) when you do not know every domain your workloads need. <abbr title="Domain Name System">DNS</abbr> Firewall lists the domains your VPCs queried during a look-back period, and you review and approve them instead of writing the list from scratch. The rule requires the <abbr title="Domain Name System">DNS</abbr> Firewall Advanced tier and enforces nothing until you add a block-all rule after it, which you add only after you review the list, because an earlier block-all rule blocks legitimate traffic. See <a href="../../security/outbound/#build-the-allow-list-with-an-automated-allowlist-rule">Build the allow list with an Automated Allowlist rule</a> in Outbound Controls for the rule order and the checks before you block.</p>
 <p>For detailed <abbr title="Domain Name System">DNS</abbr> Firewall best practices and integration with other egress controls, see <a href="../../security/outbound/">Outbound Controls</a>.</p>
 <h4 id="enable-resolver-query-logging-for-visibility-and-forensics">Enable Resolver query logging for visibility and forensics<a class="headerlink" href="#enable-resolver-query-logging-for-visibility-and-forensics" title="Permanent link">&para;</a></h4>
@@ -2340,7 +2360,7 @@
 <li><strong>Rejection is whole-batch.</strong> If any change in a request touches a protected name and type, Route 53 rejects the entire request with <code>InvalidChangeBatch</code> and applies none of it. A change that touches a protected record fails in the AWS CLI, the AWS SDKs, and AWS CloudFormation; the <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/rrset-protection.html#rrset-protection-blocked-changes">Route 53 documentation</a> and the <a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-route53-recordsetprotection.html#aws-resource-route53-recordsetprotection--remarks">CloudFormation reference</a> name the error differently (<code>InvalidChangeBatch</code> and <code>ResourceConflict</code>), so don't key a runbook or alarm to one error name.</li>
 <li><strong>CloudFormation updates are ordered.</strong> CloudFormation deletes a removed protection only in its cleanup phase, after it changes the record, so a stack update that changes a protected record and removes its protection fails. Adding a protection and changing the same record in one update can leave the stack in a failed rollback state, and changing a protection's comment replaces it, so the record is unprotected during the replacement. A protection that stays behind, for example with <code>DeletionPolicy: Retain</code>, blocks deleting the record and fails teardown. Ship record changes and protection changes as separate stack updates or pipeline stages, and let one pipeline own removal of stray protections. The CloudFormation reference describes the procedures.</li>
 <li><strong>A protection can reserve a name.</strong> You can create one for a name and type that has no records yet, which stops anyone from creating that record.</li>
-<li><strong>Write a useful comment.</strong> The optional comment (up to 256 characters) appears in the error when a change is rejected. Say why the record is protected and whom to contact.</li>
+<li><strong>Write a useful comment.</strong> The optional comment, whose length is limited, appears in the error when a change is rejected. Say why the record is protected and whom to contact.</li>
 </ul>
 <p>Changing a protected record is deliberate: delete the protection, make the change, then create the protection again. A protection can't be edited, so changing its comment also means deleting and recreating it. Plan this into your change process and runbooks. Until the protection is recreated, any principal with change permission can alter the record, and if the change step fails and nothing recreates the protection, the record stays unprotected with no signal. Have automation treat delete, change, and recreate as one unit that restores the protection on failure, and alert on <code>DeleteResourceRecordSetProtections</code> calls: <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/logging-using-cloudtrail.html">AWS CloudTrail</a> logs requests to create, delete, and list protections.</p>
 <p>Protections are only as strong as who can remove them. Any principal with <code>route53:DeleteResourceRecordSetProtections</code> on the hosted zone can delete any protection in it, and the three record set protection actions (create, delete, and list) support only the hosted zone resource and no service-specific condition keys. Grant that permission to a small set of administrators and consider denying it to everyone else. In an AWS Organizations environment where a networking account owns the hosted zones, apply a <a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html">service control policy</a> (SCP) deny at the OU that contains the accounts that own hosted zones, and exempt the central <abbr title="Domain Name System">DNS</abbr> or networking admin role. SCPs don't apply to the management account, and because the actions have no condition keys you can't allow removal of some protections and deny others in the same zone. The protection is only as strong as the broadest delete grant.</p>
@@ -2351,10 +2371,51 @@
 <h4 id="protect-delegation-ns-records-only-where-a-resolver-follows-them">Protect delegation NS records only where a resolver follows them<a class="headerlink" href="#protect-delegation-ns-records-only-where-a-resolver-follows-them" title="Permanent link">&para;</a></h4>
 <p>A delegation NS record in a parent zone matters only when a resolver follows it to reach the sub-zone's name servers. Protect it in those cases and skip it elsewhere.</p>
 <p><strong>Public delegation: protect the record.</strong> Internet resolvers learn a public sub-zone's name servers from the NS record in the parent zone. If someone changes or deletes that record, the whole sub-zone stops resolving even though its own records are intact. When the parent zone's account delegates a subdomain to a zone in an application account, a protection in the parent zone keeps routine automation and the application account's roles from altering the delegation. Recreating a sub-zone gives it a new set of name servers unless the zone uses a reusable delegation set. When the name servers change, updating the parent record requires removing the protection first, which is the deliberate step protection is meant to force. If the sub-zone is signed with DNSSEC, also protect its DS record in the parent zone. A protection covers one record type, so protecting <code>NS</code> leaves <code>DS</code> open, and a missing or wrong DS record makes validating resolvers fail for the whole sub-zone. Recreating a signed sub-zone also creates a new key-signing key and needs a new DS record in the parent. See <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-routing-traffic-for-subdomains.html">Routing traffic for subdomains</a> for how the delegation works and <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-configuring-dnssec-enable-signing.html">Enabling DNSSEC signing and establishing a chain of trust</a> for the DS record.</p>
-<p><strong>Private zones hosted in AWS: don't rely on the record.</strong> Route 53 Resolver answers a query from the most specific private hosted zone that matches the name and is associated with the <abbr title="Virtual Private Cloud">VPC</abbr>, so a private sub-zone resolves through its <abbr title="Virtual Private Cloud">VPC</abbr> association, not through an NS record in the parent zone. Deleting that NS record doesn't make the sub-zone unresolvable. Removing the sub-zone's <abbr title="Virtual Private Cloud">VPC</abbr> association does. Protecting the NS record therefore adds nothing for the central parent zone with sub-zones pattern described earlier on this page. No record protection exists for <abbr title="Virtual Private Cloud">VPC</abbr> associations, so control them with <abbr title="Identity and Access Management">IAM</abbr> instead. Deny <code>route53:DisassociateVPCFromHostedZone</code> and, where Route 53 Profiles distribute the zone, <code>route53profiles:DisassociateResourceFromProfile</code> and <code>route53profiles:DisassociateProfile</code> to everyone except the central <abbr title="Domain Name System">DNS</abbr> admin role. Apply the deny with an SCP that covers the accounts where these calls are made. The Profile actions typically run in the accounts that own the VPCs, which can be different from the OU that holds the hosted zones. The deny also stops application teams from detaching a Profile or association themselves, so route those requests, including <abbr title="Virtual Private Cloud">VPC</abbr> teardown, through the central <abbr title="Domain Name System">DNS</abbr> admin role. See <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zone-private-considerations.html">Considerations when working with a private hosted zone</a> for the matching rules.</p>
+<p><strong>Private zones hosted in AWS: don't rely on the record.</strong> Route 53 Resolver answers a query from the most specific private hosted zone that matches the name and is associated with the <abbr title="Virtual Private Cloud">VPC</abbr>, so a private sub-zone resolves through its <abbr title="Virtual Private Cloud">VPC</abbr> association, not through an NS record in the parent zone. Deleting that NS record doesn't make the sub-zone unresolvable. Removing the sub-zone's <abbr title="Virtual Private Cloud">VPC</abbr> association does. Protecting the NS record therefore adds nothing for the central parent zone with sub-zones pattern described earlier on this page. No record protection exists for <abbr title="Virtual Private Cloud">VPC</abbr> associations, so control them with <abbr title="Identity and Access Management">IAM</abbr> instead. Deny <code>route53:DisassociateVPCFromHostedZone</code> and, where Route 53 Profiles distribute the zone, <code>route53profiles:DisassociateResourceFromProfile</code> and <code>route53profiles:DisassociateProfile</code> to everyone except the roles that own the Profiles: the central <abbr title="Domain Name System">DNS</abbr> admin role and, if the security team owns a separate <abbr title="Domain Name System">DNS</abbr> Firewall Profile, the security team's role. Apply the deny with an SCP that covers the accounts where these calls are made. The Profile actions typically run in the accounts that own the VPCs, which can be different from the OU that holds the hosted zones. The deny also stops application teams from detaching a Profile or association themselves, so route those requests, including <abbr title="Virtual Private Cloud">VPC</abbr> teardown, through the central <abbr title="Domain Name System">DNS</abbr> admin role. See <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zone-private-considerations.html">Considerations when working with a private hosted zone</a> for the matching rules.</p>
 <p><strong>Private zones delegated to external name servers: protect the record.</strong> When a private hosted zone delegates a subdomain to on-premises or public name servers through a Resolver delegation rule, the NS record is what Route 53 Resolver follows. Treat it like a public delegation. If the delegation uses glue records in the private hosted zone, protect those <code>A</code> and <code>AAAA</code> records too. They hold the name servers' addresses, and a protection on the NS record doesn't cover them, so a changed glue record sends Resolver to the wrong IP address. See <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/outbound-delegation-tutorial.html">Resolver delegation rules</a>.</p>
 <p>A protection covers only the record in the parent zone. It doesn't stop the sub-zone's owner from changing records in the sub-zone or deleting it, which leaves the delegation pointing at name servers that no longer answer. To guard the sub-zone itself, protect its apex <code>NS</code> and <code>SOA</code> records in the sub-zone. Route 53 still updates the apex records it manages, and a hosted zone that has protections can't be deleted, so deleting the sub-zone then takes the same deliberate extra step. This prevents accidents, not deliberate changes, because anyone who can delete protections in the sub-zone can remove it.</p>
 <p><strong><em>Key insight:</em></strong> <em>Protect a delegation NS record only where a resolver follows it: public delegations and delegations to external name servers. A private sub-zone hosted in AWS resolves through its <abbr title="Virtual Private Cloud">VPC</abbr> association, not through the parent's NS record.</em></p>
+<h4 id="turn-on-change-guardrails-for-zones-where-a-deleted-record-or-delegation-takes-services-down">Turn on Change Guardrails for zones where a deleted record or delegation takes services down<a class="headerlink" href="#turn-on-change-guardrails-for-zones-where-a-deleted-record-or-delegation-takes-services-down" title="Permanent link">&para;</a></h4>
+<p><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zones-change-guardrails.html">Change Guardrails</a> reject a change request that would take part of a domain offline, whoever sends it: the console, the AWS SDKs, the AWS CLI, or infrastructure as code tools. Rejection is whole-batch, so pipelines must handle it, for example by reordering or splitting deletions, without turning the guardrail off. Three of the four optional guardrails need the Advanced <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zone-tiers.html">tier</a>, which adds a prorated charge for each zone on it. All four are off until you turn them on, so upgrading a zone alone adds no protection: set the tier and the guardrails in the same infrastructure as code. These four drive the design (<a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zone-features.html">all hosted zone features</a>):</p>
+<table>
+<thead>
+<tr>
+<th>Guardrail</th>
+<th>Rejects</th>
+<th>Tier</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NS_OCCLUSION_CHECK</code></td>
+<td>A record hidden under an NS delegation, or a delegation that would hide existing records</td>
+<td>Standard and Advanced</td>
+</tr>
+<tr>
+<td><code>ACTIVE_DELEGATION_CHECK</code></td>
+<td>Deleting an NS delegation that resolvers still use</td>
+<td>Advanced</td>
+</tr>
+<tr>
+<td><code>ACTIVE_RECORD_CHECK</code></td>
+<td>Deleting the last record of a name and type that still receives queries</td>
+<td>Advanced</td>
+</tr>
+<tr>
+<td><code>ALIAS_TARGET_CHECK</code></td>
+<td>Deleting a record that an alias record in the same zone points to</td>
+<td>Advanced</td>
+</tr>
+</tbody>
+</table>
+<p>Use Advanced, with these checks on, for public production zones, parents of public delegations, and private zones whose own records are critical. The sub-zones in the hierarchy this page recommends are overlapping private zones, not NS delegations, so the delegation checks don't apply to them. Everywhere else, Standard with <code>NS_OCCLUSION_CHECK</code> on costs nothing extra.</p>
+<p>Two limits decide what else you need:</p>
+<ul>
+<li><strong>The activity checks protect only queried records.</strong> <code>ACTIVE_RECORD_CHECK</code> and <code>ACTIVE_DELEGATION_CHECK</code> allow deleting a rarely queried record, a failover secondary while the primary is healthy, a record reached only through a CNAME, and any record Route 53 has no activity data for. Use <a href="#protect-critical-records-from-accidental-change">record set protection</a> for those.</li>
+<li><strong>Anyone who can change a zone's features can turn a guardrail off.</strong> CloudTrail records it, but the control is restricting <code>route53:UpdateHostedZoneFeatures</code> and <code>route53:UpdateHostedZoneTier</code> to the central <abbr title="Domain Name System">DNS</abbr> admin role, for example with an SCP.</li>
+</ul>
+<p><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zone-change-history.html">Change History</a>, on for every Advanced zone, shows who changed which records and when without searching CloudTrail. It starts when the zone becomes Advanced, is lost for good when the zone is downgraded or deleted, and keeps a fixed retention window, so export it if you need it longer. It covers records only: CloudTrail remains the audit trail for tier, feature, and <abbr title="Virtual Private Cloud">VPC</abbr> association changes (<a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zone-change-history.html#hosted-zone-change-history-vs-cloudtrail">comparison</a>).</p>
+<p><strong><em>Key insight:</em></strong> <em>Guardrails do nothing until you turn them on, and the activity-based ones protect only records that receive queries. Protect the rest with record set protection.</em></p>
 <h3 id="ipv6-considerations"><abbr title="Internet Protocol version 6">IPv6</abbr> considerations<a class="headerlink" href="#ipv6-considerations" title="Permanent link">&para;</a></h3>
 <h4 id="configure-dual-stack-resolver-endpoints-from-the-start">Configure dual-stack Resolver endpoints from the start<a class="headerlink" href="#configure-dual-stack-resolver-endpoints-from-the-start" title="Permanent link">&para;</a></h4>
 <p>Resolver inbound and outbound endpoints support <abbr title="Internet Protocol version 6">IPv6</abbr> ENI addresses. If your VPCs are dual-stack, configure Resolver endpoints with both <abbr title="Internet Protocol version 4">IPv4</abbr> and <abbr title="Internet Protocol version 6">IPv6</abbr> addresses so <abbr title="Internet Protocol version 6">IPv6</abbr>-only workloads can forward and resolve without NAT64. On-premises <abbr title="Domain Name System">DNS</abbr> servers forwarding to AWS inbound endpoints need reachability to the endpoint's <abbr title="Internet Protocol version 6">IPv6</abbr> address if the on-premises network is also dual-stack.</p>
@@ -2367,7 +2428,18 @@
 <p><strong>Private hosted zones</strong> are the right choice when:</p>
 <ul>
 <li>You need internal <abbr title="Domain Name System">DNS</abbr> names for services, databases, or endpoints that should not be resolvable from the public internet</li>
-<li>You need split-horizon <abbr title="Domain Name System">DNS</abbr> (different answers for the same domain depending on whether the query comes from inside or outside AWS)</li>
+<li>You need split-horizon <abbr title="Domain Name System">DNS</abbr> (different answers for the same domain depending on whether the query comes from inside or outside AWS). With public <abbr title="Domain Name System">DNS</abbr> fallback on an Advanced zone, the private zone holds only the names that differ inside AWS.</li>
+</ul>
+<p><strong>Advanced hosted zones</strong> are the right choice when:</p>
+<ul>
+<li>Deleting a record or delegation in the zone would take a production service down, and the zone receives regular queries, which the activity-based guardrails depend on</li>
+<li>A private zone overrides a few names of a public domain and <abbr title="Virtual Private Cloud">VPC</abbr> clients need the rest answered from public <abbr title="Domain Name System">DNS</abbr></li>
+<li>You need a record-level history of who changed what without searching CloudTrail</li>
+</ul>
+<p>Advanced hosted zones are <strong>not</strong> the right choice when:</p>
+<ul>
+<li>You only need to block records hidden under an NS delegation (<code>NS_OCCLUSION_CHECK</code> works on Standard)</li>
+<li>The records to protect are rarely queried, are failover secondaries, or are reached only through a CNAME (use record set protection)</li>
 </ul>
 <p><strong>Resolver endpoints and forwarding rules</strong> are the right choice when:</p>
 <ul>
@@ -2403,6 +2475,15 @@
 <li>You operate more than a handful of accounts and need consistent <abbr title="Domain Name System">DNS</abbr> configuration across all of them</li>
 <li>You want new accounts to inherit <abbr title="Domain Name System">DNS</abbr> configuration automatically without custom automation</li>
 </ul>
+<p><strong>More than one Profile per <abbr title="Virtual Private Cloud">VPC</abbr></strong> is the right choice when:</p>
+<ul>
+<li>A separate team, typically security, must own a resource type such as the <abbr title="Domain Name System">DNS</abbr> Firewall rule groups end to end, without permissions on the networking Profile</li>
+</ul>
+<p>More than one Profile per <abbr title="Virtual Private Cloud">VPC</abbr> is <strong>not</strong> the right choice when:</p>
+<ul>
+<li>You want a Profile per application team (keep one shared Profile with granular <abbr title="Identity and Access Management">IAM</abbr> permissions; the Profiles-per-<abbr title="Virtual Private Cloud">VPC</abbr> quota limits the split)</li>
+<li>The same zone, rule, or <abbr title="Domain Name System">DNS</abbr> Firewall domain would sit in two Profiles (the first matching Profile hides the other)</li>
+</ul>
 <p><strong><abbr title="Domain Name System">DNS</abbr> Firewall</strong> is the right choice in every <abbr title="Virtual Private Cloud">VPC</abbr> — there is no scenario where you should not deploy at least the AWS managed threat domain lists.</p>
 <h2 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h2>
 <h3 id="resolver-profiles-and-global-resolver">Resolver, Profiles, and Global Resolver<a class="headerlink" href="#resolver-profiles-and-global-resolver" title="Permanent link">&para;</a></h3>
@@ -2434,7 +2515,7 @@
 </li>
 </ul>
 </div>
-<h3 id="record-protection-and-health-checks">Record protection and health checks<a class="headerlink" href="#record-protection-and-health-checks" title="Permanent link">&para;</a></h3>
+<h3 id="record-protection-hosted-zone-tiers-and-health-checks">Record protection, hosted zone tiers, and health checks<a class="headerlink" href="#record-protection-hosted-zone-tiers-and-health-checks" title="Permanent link">&para;</a></h3>
 <div class="grid cards">
 <ul>
 <li>
@@ -2448,6 +2529,18 @@
 <hr />
 <p>CloudFormation resource for managing protections, including update ordering, rollback behavior, and importing existing protections.</p>
 <p><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-route53-recordsetprotection.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Documentation</a></p>
+</li>
+<li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>Hosted zone tiers</strong></p>
+<hr />
+<p>Standard and Advanced tiers, the features each one includes, Change Guardrails, Change History, and what happens to features and history when a zone changes tier.</p>
+<p><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zone-tiers.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Documentation</a></p>
+</li>
+<li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>Public <abbr title="Domain Name System">DNS</abbr> fallback for private hosted zones</strong></p>
+<hr />
+<p>How fallback works, the names that never fall back, overlapping zones, interaction with Resolver rules and <abbr title="Domain Name System">DNS</abbr> Firewall, and checking the fallback status.</p>
+<p><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zone-private-public-dns-fallback.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Documentation</a></p>
 </li>
 <li>
 <p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>Private endpoint health checks</strong></p>
@@ -2466,13 +2559,13 @@
 <h3 id="blog-posts-and-pricing">Blog posts and pricing<a class="headerlink" href="#blog-posts-and-pricing" title="Permanent link">&para;</a></h3>
 <ul>
 <li><a href="https://aws.amazon.com/blogs/networking-and-content-delivery/category/networking-content-delivery/amazon-route-53/">Route 53 blog posts</a>: Architecture patterns, feature announcements, and implementation guides from the AWS Networking and Content Delivery blog.</li>
-<li><a href="https://aws.amazon.com/route53/pricing/">Route 53 pricing</a>: Pricing dimensions for hosted zones, queries, health checks, and health check sources.</li>
+<li><a href="https://aws.amazon.com/route53/pricing/">Route 53 pricing</a>: Pricing dimensions for hosted zones and the Advanced tier, queries, Profile-<abbr title="Virtual Private Cloud">VPC</abbr> associations, health checks, and health check sources.</li>
 </ul>
 <h2 id="related-pages">Related pages<a class="headerlink" href="#related-pages" title="Permanent link">&para;</a></h2>
 <p><strong>Relationship to other Foundation topics:</strong></p>
 <ul>
 <li><strong><a href="../vpc/">Amazon <abbr title="Virtual Private Cloud">VPC</abbr></a></strong>: Every <abbr title="Virtual Private Cloud">VPC</abbr> gets a Route 53 Resolver automatically. <abbr title="Virtual Private Cloud">VPC</abbr> design (number of VPCs, account placement) determines how many private hosted zone associations and Resolver endpoints you need.</li>
-<li><strong><a href="../organizations/">AWS Organizations</a></strong>: Route 53 Profiles share <abbr title="Domain Name System">DNS</abbr> configuration at the OU level, and an SCP at the OU restricts who can remove record set protections. Your OU structure determines how <abbr title="Domain Name System">DNS</abbr> configuration is distributed and where that control applies.</li>
+<li><strong><a href="../organizations/">AWS Organizations</a></strong>: Route 53 Profiles share <abbr title="Domain Name System">DNS</abbr> configuration at the OU level, and an SCP at the OU restricts who can remove record set protections or turn off Change Guardrails. Your OU structure determines how <abbr title="Domain Name System">DNS</abbr> configuration is distributed and where that control applies.</li>
 </ul>
 <p><strong>Relationship to Connectivity topics:</strong></p>
 <ul>
@@ -2513,7 +2606,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 27, 2026 05:53:49 UTC">November 27, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 3, 2026 23:19:09 UTC">December 3, 2026</span>
   </span>
 
     

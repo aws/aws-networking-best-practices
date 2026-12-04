@@ -2182,36 +2182,37 @@
 </tr>
 </tbody>
 </table>
-<h4 id="manage-private-hosted-zones-at-scale">Manage Private Hosted Zones at scale<a class="headerlink" href="#manage-private-hosted-zones-at-scale" title="Permanent link">&para;</a></h4>
-<p><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/profiles.html">Amazon Route 53 Profiles</a> bundle Private Hosted Zones, Resolver forwarding rules, and <abbr title="Domain Name System">DNS</abbr> Firewall rule groups into a single shareable object distributed through AWS RAM. Profiles live in the network or platform account and are shared to consumer VPCs across the organization.</p>
-<p>The main decision when working at scale in multi-account environments is <strong>where the Private Hosted Zones referenced by the Profile live, and who can add zones to it</strong>:</p>
+<h4 id="manage-private-hosted-zones-at-scale">Manage private hosted zones at scale<a class="headerlink" href="#manage-private-hosted-zones-at-scale" title="Permanent link">&para;</a></h4>
+<p><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/profiles.html">Amazon Route 53 Profiles</a> group private hosted zones, Resolver forwarding rules, and <abbr title="Domain Name System">DNS</abbr> Firewall rule groups into a shareable object distributed through AWS RAM. Profiles live in the network or platform account and are shared to consumer VPCs across the organization. A <abbr title="Virtual Private Cloud">VPC</abbr> can be associated with more than one Profile, evaluated in priority order, but the number of Profiles per <abbr title="Virtual Private Cloud">VPC</abbr> is limited by a <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/DNSLimitations.html#limits-api-entities-route53-profiles">quota</a>, so a Profile per application team doesn't scale.</p>
+<p>The main decision when working at scale in multi-account environments is <strong>where the private hosted zones referenced by the Profile live, and who can add zones to it</strong>:</p>
 <table>
 <thead>
 <tr>
 <th>Ownership model</th>
-<th>Where Private Hosted Zones live</th>
+<th>Where private hosted zones live</th>
 <th>How application teams add records</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><strong>Centralized</strong></td>
-<td>Network or platform account owns every Private Hosted Zone referenced by the Profile.</td>
+<td>Network or platform account owns every private hosted zone referenced by the Profile.</td>
 <td>Through PRs to a central IaC repo, a Service Catalog product, or a tightly-scoped delegated <abbr title="Identity and Access Management">IAM</abbr> role on the central account.</td>
 </tr>
 <tr>
 <td><strong>Decentralized</strong></td>
-<td>Each application team owns its Private Hosted Zone in its own account. The platform team shares the Profile with admin permissions (granular controls) to those application accounts so teams can add their own zones to it.</td>
+<td>Each application team owns its private hosted zone in its own account. The platform team shares the Profile with admin permissions (granular controls) to those application accounts so teams can add their own zones to it.</td>
 <td>Each team manages its own zone directly and adds it to the Profile.</td>
 </tr>
 </tbody>
 </table>
-<p>Most environments end up <strong>hybrid</strong>: platform-owned zones for cross-cutting infrastructure (<code>aws.internal</code>, <code>db.internal</code>), team-owned zones per business domain (<code>payments.app.internal</code>, <code>inventory.app.internal</code>), all referenced by one (or a few) centrally-owned Profile and consumed by VPCs through read-only sharing.</p>
+<p>Most environments end up <strong>hybrid</strong>: platform-owned zones for cross-cutting infrastructure (<code>aws.internal</code>, <code>db.internal</code>), team-owned zones per business domain (<code>payments.app.internal</code>, <code>inventory.app.internal</code>), all referenced by one centrally owned Profile and consumed by VPCs through read-only sharing. Granular Profiles permissions, not more Profiles, are how application teams add their zones. A second Profile per <abbr title="Virtual Private Cloud">VPC</abbr> makes sense only when a separate team owns a resource type end to end, typically the security team with the <abbr title="Domain Name System">DNS</abbr> Firewall rule groups.</p>
+<p>For how <abbr title="Virtual Private Cloud">VPC</abbr> Resolver evaluates several Profiles, and why the same zone or rule must not sit in two of them, see <a href="../../foundation/dns/#split-profiles-by-function-not-by-team">Split Profiles by function, not by team</a>.</p>
 <p>Amazon <abbr title="Virtual Private Cloud">VPC</abbr> Lattice resource configurations are the exception to central zone ownership. When a consumer turns on private <abbr title="Domain Name System">DNS</abbr> for a service network connection or resource endpoint, <abbr title="Virtual Private Cloud">VPC</abbr> Lattice manages the private hosted zones for resource configurations with custom domain names in that consumer <abbr title="Virtual Private Cloud">VPC</abbr>, outside the zones the platform team owns. Plan the custom domain names those connections claim against the namespace your own zones cover; see <a href="../../connectivity/within-aws/#use-custom-domain-names-for-stable-consumer-contracts">Use custom domain names for stable consumer contracts</a>.</p>
 <h4 id="service-discovery-best-practices">Service discovery best practices<a class="headerlink" href="#service-discovery-best-practices" title="Permanent link">&para;</a></h4>
 <ul>
-<li><strong>Use Amazon Route 53 Profiles to distribute Private Hosted Zones, Resolver forwarding rules, and <abbr title="Domain Name System">DNS</abbr> Firewall rule groups across multi-account environments</strong>. Share at the OU level so new accounts inherit configuration automatically. Without Profiles, multi-account <abbr title="Domain Name System">DNS</abbr> turns into custom cross-account-association automation; with Profiles it's a first-class operation.</li>
-<li><strong>Decide deliberately between centralized and decentralized Private Hosted Zone ownership</strong> (or a hybrid of the two), based on how the organization works: platform-owned with delegated change paths for application teams, or team-owned with platform aggregation through a shared admin Profile.</li>
+<li><strong>Use Amazon Route 53 Profiles to distribute private hosted zones, Resolver forwarding rules, and <abbr title="Domain Name System">DNS</abbr> Firewall rule groups across multi-account environments</strong>. Share at the OU level so new accounts inherit configuration automatically. Without Profiles, multi-account <abbr title="Domain Name System">DNS</abbr> turns into custom cross-account-association automation; with Profiles it's a first-class operation.</li>
+<li><strong>Decide deliberately between centralized and decentralized private hosted zone ownership</strong> (or a hybrid of the two), based on how the organization works: platform-owned with delegated change paths for application teams, or team-owned with platform aggregation through a shared admin Profile.</li>
 <li><strong>Always front load balancers and Amazon <abbr title="Virtual Private Cloud">VPC</abbr> Lattice services with a Route 53 alias record</strong>. Alias records are first-class for <abbr title="Application Load Balancer">ALB</abbr>, <abbr title="Network Load Balancer">NLB</abbr>, and Amazon <abbr title="Virtual Private Cloud">VPC</abbr> Lattice services; they resolve at AWS-<abbr title="Domain Name System">DNS</abbr>-time without an extra CNAME hop and are free of charge inside Route 53 hosted zones. The alias means the implementation can change underneath without consumers noticing.</li>
 <li><strong>Use AWS Cloud Map only when its specific shape matches the workload</strong>. Amazon ECS service discovery's per-task automatic registration, or attribute-filtered discovery (<code>deployment_color = blue</code>). For everything else, Route 53 is simpler.</li>
 <li><strong>Avoid hard-coded IPs and bare load-balancer or Amazon <abbr title="Virtual Private Cloud">VPC</abbr> Lattice <abbr title="Domain Name System">DNS</abbr> names in application code</strong>. Both bind the consumer to a specific instantiation of the provider; the Route 53 alias indirection is what makes any change safe.</li>
@@ -2234,7 +2235,7 @@
 <li>
 <p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>Amazon Route 53 Profiles</strong></p>
 <hr />
-<p>Bundle private hosted zones, Resolver forwarding rules, and <abbr title="Domain Name System">DNS</abbr> Firewall rule groups into a single shareable object distributed through AWS RAM to multi-account environments.</p>
+<p>Group private hosted zones, Resolver forwarding rules, and <abbr title="Domain Name System">DNS</abbr> Firewall rule groups into shareable objects distributed through AWS RAM to multi-account environments, and evaluate more than one Profile per <abbr title="Virtual Private Cloud">VPC</abbr> in priority order.</p>
 <p><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/profiles.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Documentation</a></p>
 </li>
 <li>
@@ -2717,7 +2718,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 1, 2026 10:07:09 UTC">December 1, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 1, 2026 12:45:35 UTC">December 1, 2026</span>
   </span>
 
     
