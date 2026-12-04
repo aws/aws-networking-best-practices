@@ -32,25 +32,27 @@ The right pattern in AWS, regardless of which option below you choose, is **alwa
 | **AWS Cloud Map** | The discovery layer needs a service-instance registry with custom attribute filtering (deployment stage, capacity, color), or you're using Amazon ECS service discovery's automatic per-task registration. ECS registers and deregisters task IPs in AWS Cloud Map automatically; consumers can query by service name (DNS) or filter by attribute (API). For non-ECS and non-attribute-filtered cases, Route 53 private hosted zones are simpler. |
 | **Direct DNS to ALB, NLB, or Amazon VPC Lattice service** | Single-team, single-VPC simple setups where the consumer can call the AWS-assigned DNS name (`internal-foo-1234.elb.us-east-1.amazonaws.com` or `my-service.7d67968.vpc-lattice-svcs.us-east-1.on.aws`) directly. Works, but binds the consumer to that specific instance of the provider. Promote to a Route 53 alias as the workload grows. |
 
-#### Manage Private Hosted Zones at scale
+#### Manage private hosted zones at scale
 
-[Amazon Route 53 Profiles](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/profiles.html) bundle Private Hosted Zones, Resolver forwarding rules, and DNS Firewall rule groups into a single shareable object distributed through AWS RAM. Profiles live in the network or platform account and are shared to consumer VPCs across the organization.
+[Amazon Route 53 Profiles](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/profiles.html) group private hosted zones, Resolver forwarding rules, and DNS Firewall rule groups into a shareable object distributed through AWS RAM. Profiles live in the network or platform account and are shared to consumer VPCs across the organization. A VPC can be associated with more than one Profile, evaluated in priority order, but the number of Profiles per VPC is limited by a [quota](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/DNSLimitations.html#limits-api-entities-route53-profiles), so a Profile per application team doesn't scale.
 
-The main decision when working at scale in multi-account environments is **where the Private Hosted Zones referenced by the Profile live, and who can add zones to it**:
+The main decision when working at scale in multi-account environments is **where the private hosted zones referenced by the Profile live, and who can add zones to it**:
 
-| Ownership model | Where Private Hosted Zones live | How application teams add records |
+| Ownership model | Where private hosted zones live | How application teams add records |
 | --- | --- | --- |
-| **Centralized** | Network or platform account owns every Private Hosted Zone referenced by the Profile. | Through PRs to a central IaC repo, a Service Catalog product, or a tightly-scoped delegated IAM role on the central account. |
-| **Decentralized** | Each application team owns its Private Hosted Zone in its own account. The platform team shares the Profile with admin permissions (granular controls) to those application accounts so teams can add their own zones to it. | Each team manages its own zone directly and adds it to the Profile. |
+| **Centralized** | Network or platform account owns every private hosted zone referenced by the Profile. | Through PRs to a central IaC repo, a Service Catalog product, or a tightly-scoped delegated IAM role on the central account. |
+| **Decentralized** | Each application team owns its private hosted zone in its own account. The platform team shares the Profile with admin permissions (granular controls) to those application accounts so teams can add their own zones to it. | Each team manages its own zone directly and adds it to the Profile. |
 
-Most environments end up **hybrid**: platform-owned zones for cross-cutting infrastructure (`aws.internal`, `db.internal`), team-owned zones per business domain (`payments.app.internal`, `inventory.app.internal`), all referenced by one (or a few) centrally-owned Profile and consumed by VPCs through read-only sharing.
+Most environments end up **hybrid**: platform-owned zones for cross-cutting infrastructure (`aws.internal`, `db.internal`), team-owned zones per business domain (`payments.app.internal`, `inventory.app.internal`), all referenced by one centrally owned Profile and consumed by VPCs through read-only sharing. Granular Profiles permissions, not more Profiles, are how application teams add their zones. A second Profile per VPC makes sense only when a separate team owns a resource type end to end, typically the security team with the DNS Firewall rule groups.
+
+For how VPC Resolver evaluates several Profiles, and why the same zone or rule must not sit in two of them, see [Split Profiles by function, not by team](../foundation/dns.md#split-profiles-by-function-not-by-team).
 
 Amazon VPC Lattice resource configurations are the exception to central zone ownership. When a consumer turns on private DNS for a service network connection or resource endpoint, VPC Lattice manages the private hosted zones for resource configurations with custom domain names in that consumer VPC, outside the zones the platform team owns. Plan the custom domain names those connections claim against the namespace your own zones cover; see [Use custom domain names for stable consumer contracts](../connectivity/within-aws.md#use-custom-domain-names-for-stable-consumer-contracts).
 
 #### Service discovery best practices
 
-* **Use Amazon Route 53 Profiles to distribute Private Hosted Zones, Resolver forwarding rules, and DNS Firewall rule groups across multi-account environments**. Share at the OU level so new accounts inherit configuration automatically. Without Profiles, multi-account DNS turns into custom cross-account-association automation; with Profiles it's a first-class operation.
-* **Decide deliberately between centralized and decentralized Private Hosted Zone ownership** (or a hybrid of the two), based on how the organization works: platform-owned with delegated change paths for application teams, or team-owned with platform aggregation through a shared admin Profile.
+* **Use Amazon Route 53 Profiles to distribute private hosted zones, Resolver forwarding rules, and DNS Firewall rule groups across multi-account environments**. Share at the OU level so new accounts inherit configuration automatically. Without Profiles, multi-account DNS turns into custom cross-account-association automation; with Profiles it's a first-class operation.
+* **Decide deliberately between centralized and decentralized private hosted zone ownership** (or a hybrid of the two), based on how the organization works: platform-owned with delegated change paths for application teams, or team-owned with platform aggregation through a shared admin Profile.
 * **Always front load balancers and Amazon VPC Lattice services with a Route 53 alias record**. Alias records are first-class for ALB, NLB, and Amazon VPC Lattice services; they resolve at AWS-DNS-time without an extra CNAME hop and are free of charge inside Route 53 hosted zones. The alias means the implementation can change underneath without consumers noticing.
 * **Use AWS Cloud Map only when its specific shape matches the workload**. Amazon ECS service discovery's per-task automatic registration, or attribute-filtered discovery (`deployment_color = blue`). For everything else, Route 53 is simpler.
 * **Avoid hard-coded IPs and bare load-balancer or Amazon VPC Lattice DNS names in application code**. Both bind the consumer to a specific instantiation of the provider; the Route 53 alias indirection is what makes any change safe.
@@ -79,7 +81,7 @@ Amazon VPC Lattice resource configurations are the exception to central zone own
 
     ---
 
-    Bundle private hosted zones, Resolver forwarding rules, and DNS Firewall rule groups into a single shareable object distributed through AWS RAM to multi-account environments.
+    Group private hosted zones, Resolver forwarding rules, and DNS Firewall rule groups into shareable objects distributed through AWS RAM to multi-account environments, and evaluate more than one Profile per VPC in priority order.
 
     [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/profiles.html)
 
