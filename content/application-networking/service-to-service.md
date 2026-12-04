@@ -47,6 +47,8 @@ Most environments end up **hybrid**: platform-owned zones for cross-cutting infr
 
 For how VPC Resolver evaluates several Profiles, and why the same zone or rule must not sit in two of them, see [Split Profiles by function, not by team](../foundation/dns.md#split-profiles-by-function-not-by-team).
 
+Amazon VPC Lattice resource configurations are the exception to central zone ownership. When a consumer turns on private DNS for a service network connection or resource endpoint, VPC Lattice manages the private hosted zones for resource configurations with custom domain names in that consumer VPC, outside the zones the platform team owns. Plan the custom domain names those connections claim against the namespace your own zones cover; see [Use custom domain names for stable consumer contracts](../connectivity/within-aws.md#use-custom-domain-names-for-stable-consumer-contracts).
+
 #### Service discovery best practices
 
 * **Use Amazon Route 53 Profiles to distribute private hosted zones, Resolver forwarding rules, and DNS Firewall rule groups across multi-account environments**. Share at the OU level so new accounts inherit configuration automatically. Without Profiles, multi-account DNS turns into custom cross-account-association automation; with Profiles it's a first-class operation.
