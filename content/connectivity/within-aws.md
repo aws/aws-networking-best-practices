@@ -101,7 +101,7 @@ This combination of SCPs for tag governance and attachment policies for automate
 
 #### Use service insertion for agile security enforcement
 
-AWS Cloud WAN's service insertion capability lets you route intra or inter-segment traffic through Inspection VPCs running [AWS Network Firewall](https://aws.amazon.com/network-firewall/) or third-party appliances. The inspection rules are defined in the network policy, so changing which traffic gets inspected, or routing it through a different Inspection VPC, is a policy change rather than a manual routing update across multiple Transit Gateways.
+AWS Cloud WAN's service insertion capability lets you route intra or inter-segment traffic through Inspection VPCs running [AWS Network Firewall](https://aws.amazon.com/network-firewall/) or third-party appliances. The inspection rules are defined in the network policy, so changing which traffic gets inspected, or routing it through a different Inspection VPC, is a policy change rather than a manual routing update across multiple Transit Gateways. A network function group can also hold an [Amazon VPC SSE connect](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-sse-attachment.html) attachment, used with `send-to` only, which makes an SSE provider the network function; see [Partner SSE solutions](remote-access.md#partner-sse-solutions).
 
 This matters because security and inspection requirements change. A new compliance requirement might mandate inspection of traffic between two segments that previously communicated directly, or you can also apply cost-optimization strategies by removing inspection in environments that are protected using other security mechanisms. With service insertion, that's a policy update applied across all affected Regions and segments.
 
@@ -187,6 +187,14 @@ Global Resolver over Cloud WAN needs core network policy version 2026.10 or late
     Complete service documentation including network policy, segments, attachments, service insertion, routing policies, and pricing.
 
     [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/vpc/latest/cloudwan/what-is-cloudwan.html)
+
+*   :material-file-document-multiple: **Amazon VPC SSE connect documentation**
+
+    ---
+
+    How SSE connect peers with your provider, account linking, routing, monitoring, and quotas, with the Transit Gateway and Cloud WAN attachment pages.
+
+    [:octicons-arrow-right-24: User Guide](https://docs.aws.amazon.com/network-manager/latest/sse-connect/what-is-sse-connect.html) / [Attachments and routing](https://docs.aws.amazon.com/network-manager/latest/sse-connect/sse-connect-attachments-routing.html) / [Transit Gateway attachments](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-sse-connect.html) / [Cloud WAN attachments](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-sse-attachment.html)
 
 *   :material-github: **AWS Cloud WAN blueprints**
 
