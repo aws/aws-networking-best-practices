@@ -2251,7 +2251,7 @@
 <td>Distinguishes ingress from egress at the ENI level</td>
 </tr>
 <tr>
-<td><code>pkt-src-addr</code> / <code>pkt-dst-addr</code></td>
+<td><code>pkt-srcaddr</code> / <code>pkt-dstaddr</code></td>
 <td>Original source/destination before <abbr title="Network Address Translation">NAT</abbr> translation — essential when traffic traverses <abbr title="Network Address Translation">NAT</abbr> gateways</td>
 </tr>
 <tr>
@@ -2273,6 +2273,48 @@
 </tbody>
 </table>
 <p>The <code>type</code> field is particularly important for <abbr title="Internet Protocol version 6">IPv6</abbr> visibility. Flow Logs capture both <abbr title="Internet Protocol version 4">IPv4</abbr> and <abbr title="Internet Protocol version 6">IPv6</abbr> traffic in the same log stream. Use the <code>type</code> field to filter, analyze adoption rates, and identify workloads that have migrated to <abbr title="Internet Protocol version 6">IPv6</abbr>.</p>
+<h4 id="add-amazon-ecs-and-amazon-eks-fields-in-vpcs-that-run-containers">Add Amazon ECS and Amazon EKS fields in VPCs that run containers<a class="headerlink" href="#add-amazon-ecs-and-amazon-eks-fields-in-vpcs-that-run-containers" title="Permanent link">&para;</a></h4>
+<p>Task and pod IP addresses are reused, so joining flow records to cluster state later attributes old flows to the wrong workload. The <a href="https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html">container fields</a> record which cluster, service, task or pod held the address at the time of the flow.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Amazon ECS fields</th>
+<th>Amazon EKS fields</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Include at least</strong></td>
+<td><code>ecs-cluster-name</code>, <code>ecs-service-name</code>, <code>ecs-task-id</code></td>
+<td><code>eks-cluster-arn</code>, <code>eks-pod-namespace</code>, <code>eks-pod-name</code>, an ownership label such as <code>eks-label-app</code></td>
+</tr>
+<tr>
+<td><strong>Coverage</strong></td>
+<td><code>awsvpc</code> tasks on Amazon <abbr title="Elastic Compute Cloud">EC2</abbr> and AWS Fargate</td>
+<td><abbr title="Internet Protocol version 4">IPv4</abbr> and <abbr title="Internet Protocol version 6">IPv6</abbr> pods on Amazon <abbr title="Elastic Compute Cloud">EC2</abbr> nodes with the Amazon <abbr title="Virtual Private Cloud">VPC</abbr> CNI, in <abbr title="Virtual Private Cloud">VPC</abbr>- or subnet-level flow logs. Not Fargate, Amazon EKS Hybrid Nodes or other CNIs</td>
+</tr>
+<tr>
+<td><strong>Record names</strong></td>
+<td>The task the traffic is from</td>
+<td>The pod in <code>pkt-srcaddr</code> (egress) or <code>pkt-dstaddr</code> (ingress)</td>
+</tr>
+<tr>
+<td><strong>Creator needs</strong></td>
+<td><code>ecs:ListClusters</code>, plus the <code>List</code> action for each other field type</td>
+<td><code>eks:ListClusters</code></td>
+</tr>
+</tbody>
+</table>
+<p>Also add <code>pkt-srcaddr</code>, <code>pkt-dstaddr</code> and <code>flow-direction</code>. Use a named label for ownership, since <code>eks-label-1</code> to <code>eks-label-4</code> shift as labels are added. Each field enlarges every record, and you <a href="#understand-the-cost-model-before-scaling-flow-log-collection">pay per GB</a>, so add extra labels only where you query them.</p>
+<p>The fields read <code>-</code> when the workload's own address isn't on the record:</p>
+<ul>
+<li><strong>Translation</strong>: <abbr title="Virtual Private Cloud">VPC</abbr> CNI source <abbr title="Network Address Translation">NAT</abbr> (default for <abbr title="Internet Protocol version 4">IPv4</abbr> traffic leaving the <abbr title="Virtual Private Cloud">VPC</abbr>), host-network pods, NodePort Services and <abbr title="Internet Protocol version 6">IPv6</abbr> pods reaching <abbr title="Internet Protocol version 4">IPv4</abbr> destinations show the node address. <abbr title="Network Address Translation">NAT</abbr> gateway records show the gateway's address.</li>
+<li><strong>Other accounts</strong>: workloads owned by another account, such as shared <abbr title="Virtual Private Cloud">VPC</abbr> participants.</li>
+<li><strong>Timing</strong>: pods running before the account's first flow log with Amazon EKS fields, until they restart. Attribution is best effort, so a pod's first records, or the minute an address changes hands, can be <code>-</code> or name the previous pod.</li>
+</ul>
+<p>A proxy or forwarding pod is named instead of the pod behind it. Pod-to-pod traffic on the same network interface is never logged, so a missing record doesn't prove two pods didn't talk. Workloads without the fields still depend on IP joins.</p>
+<p>The first flow log with Amazon EKS fields collects pod metadata for every Amazon EKS cluster in the account and Region. Put the fields in the account vending baseline: the format <a href="https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-limitations.html">can't change after creation</a>, so adding them later means replacing the flow log, updating the Athena table and positional queries, and restarting running pods.</p>
 <h4 id="deliver-flow-logs-to-s3-for-cost-effective-storage-and-analysis">Deliver Flow Logs to <abbr title="Simple Storage Service">S3</abbr> for cost-effective storage and analysis<a class="headerlink" href="#deliver-flow-logs-to-s3-for-cost-effective-storage-and-analysis" title="Permanent link">&para;</a></h4>
 <p>You have three delivery options: <abbr title="Simple Storage Service">S3</abbr>, CloudWatch Logs, and Kinesis Data Firehose. For the primary, always-on Flow Log configuration, deliver to <abbr title="Simple Storage Service">S3</abbr>. The cost difference is significant:</p>
 <table>
@@ -2492,6 +2534,11 @@
 <td>The <code>az-id</code> field identifies which Availability Zone each flow originates from</td>
 </tr>
 <tr>
+<td>"Which task or pod sent this traffic, even after it was replaced?"</td>
+<td><abbr title="Virtual Private Cloud">VPC</abbr> Flow Logs + Amazon ECS or Amazon EKS fields (see <a href="#add-amazon-ecs-and-amazon-eks-fields-in-vpcs-that-run-containers">container fields</a>)</td>
+<td>Each record names the cluster, task or pod that held the address at the time of the flow, so attribution survives IP reuse</td>
+</tr>
+<tr>
 <td>"What's the total network throughput for this instance?"</td>
 <td>CloudWatch Metrics (NetworkIn/Out)</td>
 <td>Pre-aggregated metrics without log parsing</td>
@@ -2593,6 +2640,12 @@
 <p><a href="https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Documentation</a></p>
 </li>
 <li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>Flow log records</strong></p>
+<hr />
+<p>Field reference for every custom-format field, including the Amazon ECS and Amazon EKS fields.</p>
+<p><a href="https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Documentation</a></p>
+</li>
+<li>
 <p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>Transit Gateway Flow Logs</strong></p>
 <hr />
 <p>Configuration and field reference for Transit Gateway Flow Logs, including cross-account delivery.</p>
@@ -2669,7 +2722,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 25, 2026 21:52:43 UTC">November 25, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 5, 2026 20:55:51 UTC">December 5, 2026</span>
   </span>
 
     
