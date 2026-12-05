@@ -250,13 +250,13 @@ Site-to-Site VPN is the fastest way to establish hybrid connectivity. It is comm
 
     ---
 
-    Standard tunnels provide up to 1.25 Gbps per tunnel. Large tunnels provide up to 5 Gbps per tunnel, removing the need for complex ECMP bonding on high-throughput workloads. Large tunnels are available on Transit Gateway VPN and AWS Cloud WAN VPN attachments.
+    Large tunnels provide higher per-tunnel throughput than standard tunnels, removing the need for complex ECMP bonding on high-throughput workloads. See [Site-to-Site VPN quotas](https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html) for current per-tunnel values. Large tunnels are available on Transit Gateway VPN and AWS Cloud WAN VPN attachments.
 
 *   :material-office-building-marker: **VPN Concentrator for many remote sites**
 
     ---
 
-    A Transit Gateway attachment that aggregates many low-bandwidth (under 100 Mbps) VPN connections into a single attachment, with up to 100 sites per Concentrator and 5 Gbps aggregate bandwidth. Designed for distributed enterprises with dozens of branches (retail, hospitality, healthcare) that previously required managing multiple virtual concentrator appliances in AWS.
+    A Transit Gateway attachment that aggregates many low-bandwidth VPN connections into a single attachment. Size it on sites per Concentrator, bandwidth per site and aggregate bandwidth per Concentrator; see [VPN Concentrator attachments](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpn-concentrator-attachments.html) and [Site-to-Site VPN quotas](https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html) for current values. Designed for distributed enterprises with dozens of branches (retail, hospitality, healthcare) that previously required managing multiple virtual concentrator appliances in AWS.
 
 *   :material-rocket-launch: **Accelerated VPN**
 
@@ -294,14 +294,14 @@ Every VPN connection provides two IPsec tunnels, but both terminate on AWS endpo
 
 A VPN to a virtual private gateway reaches exactly one VPC. A VPN to a Transit Gateway or AWS Cloud WAN core network reaches every VPC the hub routes to, with segmentation applied through route tables or network policy. For any environment with more than one VPC, terminate VPN on a Transit Gateway or AWS Cloud WAN.
 
-This also enables Large tunnels (5 Gbps per tunnel) and ECMP across multiple VPN attachments, neither of which is available on virtual private gateway VPN. Accelerated VPN additionally requires a Transit Gateway.
+This also enables Large tunnels, which carry more throughput per tunnel than standard tunnels, and ECMP across multiple VPN attachments, neither of which is available on virtual private gateway VPN. Accelerated VPN additionally requires a Transit Gateway. See [Site-to-Site VPN quotas](https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html) for current per-tunnel values.
 
 #### Match the VPN option to the site profile
 
 Standard Site-to-Site VPN connections fit most sites. Two profiles call for a different option:
 
-* **Many low-bandwidth sites**: [VPN Concentrator](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpn-concentrator-attachments.html) aggregates up to 100 sites, each under 100 Mbps, into one Transit Gateway attachment instead of one connection and attachment per site. It runs BGP-only routing on AZ-redundant endpoints, so routing policies and security rules apply consistently across all sites. Consider it from around 25 sites that fit this profile, such as retail chains, hotels, healthcare branches or field offices. For a handful of sites, or sites that need more than 100 Mbps, use standard connections.
-* **Distant sites**: [Accelerated VPN](https://docs.aws.amazon.com/vpn/latest/s2svpn/accelerated-vpn.html) routes traffic through the AWS Global Accelerator edge network instead of the public internet, reducing jitter and improving throughput. It matters most when the site is on a different continent from the Region or internet routing between them is unreliable. Acceleration is available only on connections attached to a Transit Gateway and can't be turned on or off after creation, so decide when you create the connection.
+* **Many low-bandwidth sites**: [VPN Concentrator](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpn-concentrator-attachments.html) aggregates many sites into one Transit Gateway attachment. Without it, each site needs its own connection and attachment, and both are [charged per hour](https://aws.amazon.com/vpn/pricing/). It runs BGP-only routing on AZ-redundant endpoints, so routing policies and security rules apply consistently across all sites. Size it on sites per Concentrator and bandwidth per site ([current values](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-vpn-concentrator-attachments.html)): a site that needs more than the per-site bandwidth belongs on a standard connection, and a footprint larger than one Concentrator takes needs more than one Concentrator. Consider it from around 25 sites that fit this profile, such as retail chains, hotels, healthcare branches or field offices. For a handful of sites, use standard connections.
+* **Distant sites**: [Accelerated VPN](https://docs.aws.amazon.com/vpn/latest/s2svpn/accelerated-vpn.html) routes traffic through the AWS Global Accelerator edge network instead of the public internet, reducing jitter and improving throughput. It matters most when the site is on a different continent from the Region or internet routing between them is unreliable. Acceleration is available only on connections attached to a Transit Gateway and can't be turned on or off after creation, so decide when you create the connection. It can't be used with a Direct Connect public virtual interface, and with certificate-based authentication the customer gateway must support IKE fragmentation.
 
 #### Plan IPv6 from the start
 
@@ -309,9 +309,9 @@ A Site-to-Site VPN connection carries either IPv4 or IPv6 traffic inside its tun
 
 #### Add a post-quantum key exchange to IKEv2 tunnels
 
-Traffic recorded today can be decrypted later if quantum computers break the Diffie-Hellman exchange that derives the tunnel keys. Where data must stay confidential for years, or policy requires post-quantum cryptography, add an [additional key exchange round](https://docs.aws.amazon.com/vpn/latest/s2svpn/tunnel-configure.html) (RFC 9370) in both phase 1 and phase 2 that permits only ML-KEM methods (35, 36 or 37). The tunnel keys then derive from both exchanges, so the classical Diffie-Hellman exchange stays in place. A round that also permits classical groups can negotiate one of them and add no post-quantum protection. It costs nothing extra and needs IKEv2, so make it the default for new connections whose customer gateway supports it. On a VPN over Direct Connect, this is how the IPsec overlay meets a post-quantum encryption baseline.
+Traffic recorded today can be decrypted later if quantum computers break the Diffie-Hellman exchange that derives the tunnel keys. Where data must stay confidential for years, or policy requires post-quantum cryptography, add an [additional key exchange round](https://docs.aws.amazon.com/vpn/latest/s2svpn/tunnel-configure.html) (RFC 9370) in both phase 1 and phase 2 that permits only ML-KEM methods: 35 (ML-KEM-512), 36 (ML-KEM-768) or 37 (ML-KEM-1024). The tunnel keys then derive from both exchanges, so the classical Diffie-Hellman exchange stays in place. A round that also permits classical groups can negotiate one of them and add no post-quantum protection. It costs nothing extra and needs IKEv2, so make it the default for new connections whose customer gateway supports it. Rounds are configured per connection, so on dual-stack add them to the IPv6 connection as well. On a VPN over Direct Connect, this is how the IPsec overlay can meet a post-quantum encryption baseline.
 
-Set a round to `required` once the customer gateway supports it. Use `optional` only to migrate existing tunnels: with it, a device that can't negotiate ML-KEM brings the tunnel up on Diffie-Hellman alone, with no error. Confirm with `GetActiveVpnTunnelStatus` that both tunnels negotiated the round, then switch to `required`. Each change interrupts the tunnel for up to several minutes, so modify one tunnel at a time while traffic runs on the other.
+A new round defaults to `required`, and a required round stops the tunnel from establishing if the customer gateway can't negotiate it. Keep it `required` on new connections whose customer gateway supports ML-KEM. To add a round to an existing tunnel, set it to `optional` first: with it, a device that can't negotiate ML-KEM brings the tunnel up on Diffie-Hellman alone, with no error. Confirm with `GetActiveVpnTunnelStatus` that both tunnels negotiated the round, then switch to `required`. Each change interrupts the tunnel for up to several minutes, so modify one tunnel at a time while traffic runs on the other.
 
 #### Monitor tunnel state, BGP sessions, and enable Site-to-Site VPN logs
 
@@ -708,7 +708,7 @@ Organizations running established hybrid patterns have working foundations that 
 
 1. **AWS Direct Connect** remains the foundation. If circuits are terminated on virtual private gateways rather than Transit Gateway or AWS Cloud WAN, evaluate consolidating onto a hub through a Direct Connect gateway as the environment grows.
 2. **AWS Interconnect - last mile** can attach to your existing Direct Connect gateway if every virtual private gateway or Transit Gateway associated with it is in the Interconnect's local Region. Cloud WAN associations have no such limit.
-3. **AWS Site-to-Site VPN** remains fully supported. Consider Large tunnels for high-throughput sites and Accelerated VPN for sites distant from the Region.
+3. **AWS Site-to-Site VPN** remains fully supported. Consider Large tunnels for high-throughput sites. Accelerated VPN for distant sites means creating a replacement connection on a Transit Gateway and moving the customer gateway to it, because acceleration can't be turned on for an existing connection.
 4. **Partner-based Direct Connect to another cloud** keeps working and should not be ripped out for its own sake. Before renewing cross-connects or increasing capacity, review current cross-cloud flows and remove repeated or unused transfers. Evaluate AWS Interconnect - multicloud for new multi-cloud pairs or when existing cross-connects come up for renewal.
 5. **SD-WAN integrations** on Transit Gateway Connect can migrate incrementally to Cloud WAN when multi-Region management complexity grows; Cloud WAN peers with existing Transit Gateways, so SD-WAN traffic doesn't have to move all at once.
 6. **AWS Client VPN** can coexist with AWS Verified Access during migration. See [Remote Access](remote-access.md) for the recommended migration path.
