@@ -105,7 +105,7 @@ Also add `pkt-srcaddr`, `pkt-dstaddr` and `flow-direction`. Use a named label fo
 
 The fields read `-` when the workload's own address isn't on the record:
 
-* **Translation**: VPC CNI source NAT (default for IPv4 traffic leaving the VPC), host-network pods, NodePort Services and IPv6 pods reaching IPv4 destinations show the node address. NAT gateway records show the gateway's.
+* **Translation**: VPC CNI source NAT (default for IPv4 traffic leaving the VPC), host-network pods, NodePort Services and IPv6 pods reaching IPv4 destinations show the node address. NAT gateway records show the gateway's address.
 * **Other accounts**: workloads owned by another account, such as shared VPC participants.
 * **Timing**: pods running before the account's first flow log with Amazon EKS fields, until they restart. Attribution is best effort, so a pod's first records, or the minute an address changes hands, can be `-` or name the previous pod.
 
