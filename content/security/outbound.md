@@ -173,10 +173,9 @@ You choose which workloads an association tracks with attribute filters — Kube
 
 A container association fails open in subtle ways: when a constraint below isn't met the rule simply never matches, with no error. Check these before relying on the pattern:
 
-* **Amazon EKS** — disable source NAT on the VPC CNI, or the firewall sees the node IP instead of the pod IP and the rule never matches.
+* **Amazon EKS** — disable source NAT on the VPC CNI, or the firewall sees the node IP instead of the pod IP and the rule never matches. To confirm it's off in an IPv4 cluster, read the egress records on the node's network interface in a flow log with [Amazon EKS fields](../observability/internal-traffic.md#add-amazon-ecs-and-amazon-eks-fields-in-vpcs-that-run-containers): traffic leaving the VPC should name the pod, not show the node address and `-`. NAT gateway records read `-` either way. In IPv6 clusters, pod traffic to IPv6 destinations keeps the pod's IPv6 address, so the pod stays named. Pod traffic to IPv4 destinations always leaves through the node's IPv4 address and reads `-` in the flow log, so scope that traffic at the node or subnet level.
 * **Amazon ECS** — tasks must use `awsvpc` network mode. Attribute filters work only on Amazon EC2 container instances; Fargate tasks have no attributes, so track them with an unfiltered association.
 * **Rule groups** — a rule group references either container associations or regular IP sets/prefix lists, never both. Keep them separate.
-* **IPv6 Amazon EKS clusters** — pod traffic to IPv4 destinations is translated to the node's IPv4 address (same source-NAT path), so a pod-IP rule can't match it; scope that traffic at the node or subnet level.
 * **Multi-account and multi-Region** — an association tracks clusters only in its own account and Region. For centralized egress, create one in each workload account and Region and share it to the networking account through AWS RAM.
 
 ### Data exfiltration prevention
