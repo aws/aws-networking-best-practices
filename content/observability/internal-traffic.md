@@ -92,24 +92,26 @@ The `type` field is particularly important for IPv6 visibility. Flow Logs captur
 
 #### Add Amazon ECS and Amazon EKS fields in VPCs that run containers
 
-Task and pod IP addresses are reused as workloads are replaced, so joining flow records against cluster state at query time attributes older flows to the wrong workload. The [container fields](https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html) record the cluster, service, task or pod that held the address when the flow happened.
+Task and pod IP addresses are reused, so joining flow records to cluster state later attributes old flows to the wrong workload. The [container fields](https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html) record which cluster, service, task or pod held the address at the time of the flow.
 
 | | Amazon ECS fields | Amazon EKS fields |
 | --- | --- | --- |
-| **Include at least** | `ecs-cluster-name`, `ecs-service-name`, `ecs-task-id` | `eks-cluster-arn`, `eks-pod-namespace`, `eks-pod-name`, and your ownership label (`eks-label-app` or `eks-label-app-kubernetes-io-name`) |
-| **Coverage** | `awsvpc` tasks on Amazon EC2 and AWS Fargate (container instance fields are `-` on Fargate) | Pods on Amazon EC2 nodes with the Amazon VPC CNI, in VPC- or subnet-level flow logs only. Not Fargate, Amazon EKS Hybrid Nodes or other CNIs |
-| **Record names** | The running task the traffic is from | The pod in `pkt-srcaddr` (egress) or `pkt-dstaddr` (ingress) |
-| **Permission to create the flow log** | `ecs:ListClusters`, plus the matching `List` action for service, task, task definition and container instance fields | `eks:ListClusters` |
+| **Include at least** | `ecs-cluster-name`, `ecs-service-name`, `ecs-task-id` | `eks-cluster-arn`, `eks-pod-namespace`, `eks-pod-name`, an ownership label such as `eks-label-app` |
+| **Coverage** | `awsvpc` tasks on Amazon EC2 and AWS Fargate | IPv4 and IPv6 pods on Amazon EC2 nodes with the Amazon VPC CNI, in VPC- or subnet-level flow logs. Not Fargate, Amazon EKS Hybrid Nodes or other CNIs |
+| **Record names** | The task the traffic is from | The pod in `pkt-srcaddr` (egress) or `pkt-dstaddr` (ingress) |
+| **Creator needs** | `ecs:ListClusters`, plus the `List` action for each other field type | `eks:ListClusters` |
 
-Add `pkt-srcaddr`, `pkt-dstaddr` and `flow-direction` to show which side of the flow the pod describes. Keep ownership in a named label field: `eks-label-1` to `eks-label-4` fill in alphabetical order by key, so adding a label shifts the others.
+Also add `pkt-srcaddr`, `pkt-dstaddr` and `flow-direction`. Use a named label for ownership, since `eks-label-1` to `eks-label-4` shift as labels are added. Each field enlarges every record, and you [pay per GB](#understand-the-cost-model-before-scaling-flow-log-collection), so add extra labels only where you query them.
 
 The fields read `-` when the workload's own address isn't on the record:
 
-* **Translated or borrowed addresses**: VPC CNI source NAT (on by default for traffic leaving the VPC), NAT gateways, host-network pods and NodePort Services show the node address. Traffic through a proxy or another pod names that pod.
-* **Other accounts**: only tasks and clusters owned by the flow log's account are filled in, so in a shared VPC the owner's flow log shows `-` for participant workloads.
-* **Timing**: pods running before the first flow log with Amazon EKS fields in the account and Region show `-` until they restart. Attribution is best effort: a new pod's first records, or the minute an address moves to another pod, can be `-` or name the previous pod.
+* **Translation**: VPC CNI source NAT (default for IPv4 traffic leaving the VPC), host-network pods, NodePort Services and IPv6 pods reaching IPv4 destinations show the node address. NAT gateway records show the gateway's.
+* **Other accounts**: workloads owned by another account, such as shared VPC participants.
+* **Timing**: pods running before the account's first flow log with Amazon EKS fields, until they restart. Attribution is best effort, so a pod's first records, or the minute an address changes hands, can be `-` or name the previous pod.
 
-A flow log's format can't change after creation ([limitations](https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-limitations.html)), so adding the fields means replacing the flow log and updating the Athena table and any positional queries. Put them in the account vending baseline.
+A proxy or forwarding pod is named instead of the pod behind it. Pod-to-pod traffic on the same network interface is never logged, so a missing record doesn't prove two pods didn't talk. Workloads without the fields still depend on IP joins.
+
+The first flow log with Amazon EKS fields collects pod metadata for every Amazon EKS cluster in the account and Region. Put the fields in the account vending baseline: the format [can't change after creation](https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-limitations.html), so adding them later means replacing the flow log, updating the Athena table and positional queries, and restarting running pods.
 
 #### Deliver Flow Logs to S3 for cost-effective storage and analysis
 
@@ -350,6 +352,14 @@ They don't capture traffic within a single VPC (subnet-to-subnet, ENI-to-ENI), s
     Complete guide to Flow Log configuration, custom log format fields, delivery destinations, and IAM permissions.
 
     [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html)
+
+*   :material-file-document: **Flow log records**
+
+    ---
+
+    Field reference for every custom-format field, including the Amazon ECS and Amazon EKS fields.
+
+    [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html)
 
 *   :material-file-document: **Transit Gateway Flow Logs**
 
