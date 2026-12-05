@@ -99,6 +99,12 @@ Use [AWS Organizations Service Control Policies](https://docs.aws.amazon.com/org
 
 This combination of SCPs for tag governance and attachment policies for automated acceptance removes the networking team as a bottleneck for attachment onboarding while maintaining control over which traffic land in which segments.
 
+#### Use service insertion for agile security enforcement
+
+AWS Cloud WAN's service insertion capability lets you route intra or inter-segment traffic through Inspection VPCs running [AWS Network Firewall](https://aws.amazon.com/network-firewall/) or third-party appliances. The inspection rules are defined in the network policy, so changing which traffic gets inspected, or routing it through a different Inspection VPC, is a policy change rather than a manual routing update across multiple Transit Gateways.
+
+This matters because security and inspection requirements change. A new compliance requirement might mandate inspection of traffic between two segments that previously communicated directly, or you can also apply cost-optimization strategies by removing inspection in environments that are protected using other security mechanisms. With service insertion, that's a policy update applied across all affected Regions and segments.
+
 #### Apply routing policies at network boundaries
 
 Apply AWS Cloud WAN [routing policies](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-routing-policies.html) where routes cross attachments, segment shares, or core network edges. At each boundary, define which routes can propagate, whether they should be summarized, and which path should be preferred. A hierarchical address plan complements the policy: contiguous per-Region blocks let one rule express the intent without maintaining a list of every VPC prefix.
@@ -120,32 +126,27 @@ Apply AWS Cloud WAN [routing policies](https://docs.aws.amazon.com/network-manag
     * Allow and drop end evaluation; summarize and set actions don't. Order modifications before terminal actions, and aggregate by Region because each policy supports a limited number of rules.
     * Routing policies don't apply to network function groups; use service insertion for inspection. The routing-information API exposes learned and advertised routes and BGP attributes before policy is applied, so verify final advertisements from the receiving peer.
 
+#### Plan IPv6 from the start
+
+AWS Cloud WAN supports dual-stack routing. Configure IPv6 alongside IPv4 in your network policy from the beginning, even if not all workloads use IPv6 today. Retrofitting IPv6 into an existing network policy is more disruptive than including it from the start, and IPv6 adoption is accelerating across AWS services.
+
 #### Treat the network policy as code
 
-AWS Cloud WAN builds whatever the network policy says, in every Region, as soon as a change set is executed. The console's policy versions and change sets are a starting point. For production networks, store the policy document in a Git repository, propose changes as pull requests, validate them, and test them on a non-production core network before applying them. The review of the change set is your control gate, because nothing else stands between an edit and a global routing change.
+The AWS Cloud WAN console provides policy versioning and change sets, which is a good starting point. For production networks, go further: store the network policy document in a Git repository, use pull requests for proposed changes, and run validation before applying. AWS Cloud WAN will build the global network once changes are approved and applied, so the review process is your control gate.
 
-Two examples to show why that gate matters:
+This approach gives you audit trails, peer review, rollback capability through version control, and the ability to test policy changes in a non-production network before applying to production. It also means your network topology is documented by definition, since the policy *is* the documentation.
 
-* **Inspection.** [Service insertion](../security/segmentation.md#service-insertion-for-inter-segment-inspection) is defined in the policy: `send-via` sends traffic between segments through an inspection VPC, and `send-to` sends a segment's traffic to one, for example for egress. Adding inspection between two segments for a new compliance requirement, or removing it where other controls already protect the traffic, is a single policy change applied across every affected Region, with no route edits on individual hubs. A misplaced segment in the same list re-routes or bypasses inspection just as globally.
-* **Policy version upgrades.** A new policy version can change how the core network behaves, such as how it selects paths across Regions, without any edit to your segments or rules. Treat an upgrade like any other policy change: read what the new version changes, snapshot the routes per segment and edge location before applying it, and compare them after.
+#### Enable Cloud WAN Flow Logs from day one
 
-Version control gives you an audit trail, peer review, and rollback. It also documents the topology by definition, because the policy *is* the documentation.
-
-#### Build every core network dual-stack with Flow Logs on { #enable-cloud-wan-flow-logs-from-day-one }
-
-Two settings cost little when you create the core network and are disruptive to add to a live one.
-
-**Dual-stack.** The network policy has no IPv6 switch: Cloud WAN routes IPv4 and IPv6 together. Dual-stack comes from turning on IPv6 support on each VPC attachment and writing every routing policy rule and static route for both address families. A rule written only for IPv4 doesn't match IPv6 prefixes, so behind a catch-all drop the IPv6 routes silently disappear, and without one they propagate unfiltered. Adding IPv6 later means revisiting every attachment and every rule, so build both families in from the first policy version, even if few workloads use IPv6 today.
-
-**Flow Logs.** Enable [Cloud WAN Flow Logs](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cwan-flow-logs.html) when you deploy the core network to get a central view of traffic across segments and Regions. Creating the first flow log moves the core network into an updating state, so it's easier at deployment than on a live network. Each flow is logged where it enters and where it leaves the core network, so filter on `flow-direction` before summing bytes. Tunnel-less Connect and Transit Gateway route table attachments aren't logged; their flows appear on the underlying VPC attachment or peering.
+Enable [Cloud WAN Flow Logs](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cwan-flow-logs.html) when you deploy the core network to get a central view of traffic across segments and Regions. Creating the first flow log moves the core network into an updating state, so it's easier at deployment than on a live network. Each flow is logged where it enters and where it leaves the core network, so filter on `flow-direction` before summing bytes. Tunnel-less Connect and Transit Gateway route table attachments aren't logged; their flows appear on the underlying VPC attachment or peering.
 
 #### Scope Multipath Resilience to the Region pairs that need it
 
-On Cloud WAN, [Multipath Resilience](../foundation/regions-azs.md#cross-region-traffic-on-the-aws-backbone) works per Region pair: covering a pair replicates, and charges per GB for, all traffic between the Core Network Edges in those two Regions, whatever the segment or application. Cover a pair when its loss-sensitive traffic justifies paying for everything else between those Regions. When only a few workloads need it, leave the pair uncovered and use a [cross-Region VPC peering connection](#use-peering-for-specific-justified-connections-not-as-a-backbone) with Multipath Resilience between their VPCs.
+On Cloud WAN, [Multipath Resilience](../foundation/regions-azs.md#cross-region-traffic-on-the-aws-backbone) works per Region pair: covering a pair replicates all traffic between the Core Network Edges in those two Regions, whatever the segment or application, and adds a per-GB charge on data sent between them, on top of data processing and inter-Region data transfer ([Cloud WAN pricing](https://aws.amazon.com/cloud-wan/pricing/)). Cover a pair when its loss-sensitive traffic justifies paying for everything else between those Regions. When only a few workloads need it, leave the pair uncovered and use a [cross-Region VPC peering connection](#use-peering-for-specific-justified-connections-not-as-a-backbone) with Multipath Resilience between their VPCs.
 
-Name the covered pairs explicitly. If you don't, coverage follows whichever of your edge locations are in supported Regions, so adding an edge location, or a Region gaining support, changes which traffic is replicated and charged without anyone deciding it. With explicit pairs, every change in coverage goes through a policy version you review. For the syntax, see the [AWS Cloud WAN blueprints](https://github.com/aws-samples/aws-cloud-wan-blueprints/blob/main/policy/1-core_network_version_configuration.md#multipath-resilience).
+Name the covered pairs explicitly. If you don't, coverage follows whichever of your edge locations are in supported Regions, so adding an edge location, or a Region gaining support, changes which traffic is replicated and charged without anyone deciding it. With explicit pairs, every change in coverage goes through a policy version you review. For the syntax, see [Enable multipath resilience in a core network policy](https://docs.aws.amazon.com/network-manager/latest/cloudwan/enable-multipath-resilience-cloudwan.html); the [AWS Cloud WAN blueprints](https://github.com/aws-samples/aws-cloud-wan-blueprints/blob/main/policy/1-core_network_version_configuration.md#multipath-resilience) show it in a complete core network policy.
 
-Replication starts and ends at the Core Network Edges. Site-to-Site VPN and Connect traffic is replicated between Edges but not on its way into AWS, and Direct Connect traffic isn't replicated, so design the path from on premises for [resilience on its own](hybrid-multicloud.md#design-resiliency-across-locations-and-devices).
+Replication starts and ends at the Core Network Edges, and AWS documents it for VPC-to-VPC traffic between Regions. The path from on premises, over Site-to-Site VPN, Connect, or Direct Connect, is outside the [SLA](https://aws.amazon.com/vpc/features/vpc-multipath-resilience/sla/), so design it for [resilience on its own](hybrid-multicloud.md#design-resiliency-across-locations-and-devices).
 
 ### When to use AWS Cloud WAN
 
@@ -172,7 +173,7 @@ This approach avoids a disruptive one-step migration and lets you validate the n
 
 !!! note "Multipath Resilience during the migration"
 
-    Traffic that reaches Cloud WAN through a Transit Gateway peering attachment doesn't support Multipath Resilience. Keep flows that rely on it on the Transit Gateway inter-Region peering until the VPCs at both ends move to Cloud WAN in the same wave, and cover that Region pair in the core network policy before the wave starts.
+    A Transit Gateway peering with Cloud WAN doesn't support Multipath Resilience. Keep loss-sensitive flows on the Transit Gateway inter-Region peering with Multipath Resilience until the VPCs at both ends move to Cloud WAN in the same wave, and cover that Region pair in the core network policy before the wave starts.
 
 ### Combining AWS Cloud WAN with other Networking services
 
@@ -707,11 +708,9 @@ With a single service network association, the consumer reaches all three. The c
 
 ### Transit Gateway Best Practices
 
-#### Own the Transit Gateway centrally and segment it with purpose-specific route tables { #build-segmentation-with-purpose-specific-route-tables }
+#### Build segmentation with purpose-specific route tables
 
-Own the Transit Gateway in a dedicated networking account and share it through AWS RAM at the OU level, so accounts added to the OU can attach without a new share. Participant accounts create and delete their own VPC attachments, but only the owner controls association and propagation. That split is what makes segmentation enforceable: application teams connect when they need to, and every routing decision stays in the networking account.
-
-Disable default route table association and propagation, and leave automatic acceptance of shared attachments off. Central networking automation should validate each cross-account attachment, approve it, associate it with the route table for its role, and propagate only the destinations that role needs. An attachment that can't be classified stays pending or unassociated, with no reachability. With the defaults enabled, each new attachment joins the shared routing domain without passing that gate.
+Disable default route table association and propagation on the Transit Gateway, and leave automatic acceptance of shared attachments disabled. At scale, central networking automation should validate each cross-account attachment, approve it, associate it with the route table for its role, and propagate only the destinations that role needs. An attachment that cannot be classified should remain pending or unassociated, with no reachability. Leaving these defaults enabled lets each new attachment join the shared routing domain without the intended control gate.
 
 Apply the controls together:
 
@@ -722,7 +721,11 @@ Apply the controls together:
 | **Static routes** | Use explicit routes where only selected CIDRs should cross a boundary. VPC propagation includes every VPC CIDR, so use static routes for the routable ranges when secondary ranges such as `100.64.0.0/10` must stay local or may overlap elsewhere |
 | **Policy-Based Routing** | Route tables segment traffic by the attachment it arrives from. When routing must instead differ by source, destination, port, or protocol, use [Policy-Based Routing](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-policy-tables.html) to classify flows onto the same purpose-specific route tables |
 
-Use [Organizations SCP guardrails](../security/segmentation.md#use-scps-to-prevent-segmentation-bypass) to keep workload attachment changes inside the approved workflow, and restrict route-table and peering changes in the networking account to its deployment role.
+Participant accounts can request and delete their VPC attachments, but the Transit Gateway owner controls route-table associations. Use [Organizations SCP guardrails](../security/segmentation.md#use-scps-to-prevent-segmentation-bypass) to keep workload attachment changes inside the approved workflow, and restrict route-table and peering changes in the networking account to its deployment role.
+
+#### Deploy in a dedicated networking account and share via AWS RAM
+
+Own the Transit Gateway in a dedicated networking account and share it across your organization at the OU level rather than individual accounts. Sharing at the OU level scales automatically as new accounts are added to the OU, and centralizing ownership keeps route table changes in one place. Application accounts attach their own VPCs; the networking team controls the routing.
 
 #### Use dedicated `/28` subnets for Transit Gateway attachments
 
@@ -744,7 +747,7 @@ Track `BytesIn`, `BytesOut`, `PacketDropCountBlackhole`, and `PacketDropCountNoR
 
 #### Turn on Multipath Resilience on inter-Region peering only when its traffic justifies it
 
-[Multipath Resilience](../foundation/regions-azs.md#cross-region-traffic-on-the-aws-backbone) on an inter-Region peering attachment replicates, and charges per GB for, everything that crosses it, from every route table. Two transit gateways can have only one peering attachment between them, so you can't separate critical and bulk traffic between the same pair. When the loss-sensitive traffic is a small share of the peering's volume, a [cross-Region VPC peering connection](#use-peering-for-specific-justified-connections-not-as-a-backbone) with Multipath Resilience limits it to that VPC pair. Each side turns it on separately, and either side can turn it off, so have deployment automation check that the combined status is enabled, not only the requester's setting.
+[Multipath Resilience](../foundation/regions-azs.md#cross-region-traffic-on-the-aws-backbone) on an inter-Region peering attachment replicates everything that crosses it, from every route table, and adds a per-GB charge on data sent over it, on top of data processing and inter-Region data transfer ([Transit Gateway pricing](https://aws.amazon.com/transit-gateway/pricing/)). Two transit gateways can have only one peering attachment between them, a [quota](https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-quotas.html) that isn't adjustable, so you can't separate critical and bulk traffic between the same pair. Bulk traffic on a covered attachment also affects the SLA: a minute in which any single flow exceeds the SLA's per-flow rate ceiling isn't measured for any traffic on that path. When the loss-sensitive traffic is a small share of the peering's volume, a [cross-Region VPC peering connection](#use-peering-for-specific-justified-connections-not-as-a-backbone) with Multipath Resilience limits it to that VPC pair. Each side turns it on separately, and either side can turn it off, so have deployment automation check that the combined status is enabled, not only the requester's setting.
 
 ### When to use AWS Transit Gateway
 
@@ -1020,7 +1023,7 @@ Reach for peering when a specific pair of VPCs justifies a dedicated connection:
 
 * **Cost.** Peering has no data processing charge, so a high-volume pair, such as database replication, avoids paying it on Transit Gateway or Cloud WAN for its largest flows.
 * **Latency.** Traffic goes straight between the two VPCs, with no hop through a transit gateway or Core Network Edge.
-* **[Multipath Resilience](../foundation/regions-azs.md#cross-region-traffic-on-the-aws-backbone) for one application pair.** A cross-Region peering connection is the narrowest scope Multipath Resilience can have, so turning it on there avoids paying for it on all the traffic that Transit Gateway or Cloud WAN carries between the same Regions. Both sides must turn it on, and the peering bypasses central inspection, so inspect inside the two VPCs.
+* **[Multipath Resilience](../foundation/regions-azs.md#cross-region-traffic-on-the-aws-backbone) for one application pair.** A cross-Region peering is the narrowest scope Multipath Resilience can have, so you avoid its per-GB charge ([Amazon VPC pricing](https://aws.amazon.com/vpc/pricing/)) on everything else between the two Regions. Both sides must turn it on and add a route to the peer that is more specific than the hub route, for IPv4 and IPv6; otherwise traffic stays on the unprotected hub path. The peering bypasses central inspection, so inspect inside the two VPCs.
 
 Don't reach for it as the default way of connecting VPCs.
 
