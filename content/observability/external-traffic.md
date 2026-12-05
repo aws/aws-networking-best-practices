@@ -136,7 +136,7 @@ NAT gateway CloudWatch metrics are the primary tool for understanding and contro
 | `BytesOutToDestination` | Total bytes sent to external destinations (your egress bill) | Baseline + percentage deviation |
 | `BytesOutToSource` | Total bytes returned to your workloads (response traffic) | Unusual ratio to BytesOut suggests data download patterns |
 | `ConnectionAttemptCount` | New connections initiated per period | Spike indicates new workload behavior or compromise |
-| `ActiveConnectionCount` | Concurrent active connections | Approaching 55,000 per-AZ limit signals scaling need |
+| `ActiveConnectionCount` | Concurrent active connections | Sustained growth signals scaling need. The [connection limit](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html) applies per IPv4 address per destination (IP, port, protocol), so a healthy total can hide one exhausted destination; watch `ErrorPortAllocation` |
 | `PacketsDropCount` | Packets dropped due to NAT gateway limits | Any non-zero value requires investigation |
 | `ErrorPortAllocation` | Port allocation failures (source port exhaustion) | Any non-zero value — workload is exceeding connection limits |
 | `IdleTimeoutCount` | Connections closed due to idle timeout | High values suggest connection pooling issues |

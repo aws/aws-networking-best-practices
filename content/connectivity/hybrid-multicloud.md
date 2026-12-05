@@ -5,7 +5,7 @@
 
 Connecting AWS to networks outside AWS covers two distinct concerns, and the right answer is rarely a single service. **Hybrid connectivity** brings on-premises data centers and branch offices to AWS through private circuits, encrypted VPN, or SD-WAN overlays. **Multi-cloud connectivity** connects AWS to other public clouds for workloads that span providers.
 
-![Hybrid and multi-cloud overview showing three concerns: Hybrid Connectivity (Direct Connect, VPN, SD-WAN), Multi-Cloud Connectivity (AWS Interconnect, Partner-based), and Client Communication (Client VPN, Verified Access)](../assets/connectivity/hybrid-overview.png)
+![Hybrid and multi-cloud overview showing three concerns: Hybrid Connectivity (Direct Connect, AWS Interconnect - last mile, Site-to-Site VPN, SD-WAN), Multi-Cloud Connectivity (AWS Interconnect - multicloud, Partner-based), and Client Communication (Client VPN, Verified Access)](../assets/connectivity/hybrid-overview.png)
 /// caption
 Hybrid and multi-cloud overview — [Drawio Source](../assets/connectivity/hybrid-overview.drawio)
 ///
@@ -685,7 +685,7 @@ Real-world hybrid and multi-cloud architectures combine several of these service
 
 The services covered in this page are complementary layers, not competing alternatives.
 
-![Hybrid and multi-cloud stack showing three tiers: Client communication (Verified Access, Client VPN), Multi-cloud (AWS Interconnect, Partner-based), and Hybrid connectivity (Direct Connect, VPN, SD-WAN)](../assets/connectivity/hybrid-stack.png)
+![Hybrid and multi-cloud stack showing three tiers: Client communication (Verified Access, Client VPN), Multi-cloud (AWS Interconnect - multicloud, Partner-based), and Hybrid connectivity (Direct Connect, AWS Interconnect - last mile, Site-to-Site VPN, SD-WAN)](../assets/connectivity/hybrid-stack.png)
 /// caption
 Hybrid and multi-cloud stack — [Drawio Source](../assets/connectivity/hybrid-stack.drawio)
 ///
