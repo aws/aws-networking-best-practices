@@ -957,6 +957,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#partner-sse-solutions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Partner SSE solutions
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Partner SSE solutions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#managed-connectivity-with-amazon-vpc-sse-connect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Managed connectivity with Amazon VPC SSE connect
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sse-connect-best-practices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SSE connect Best Practices
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#self-built-connectivity-to-the-provider" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Self-built connectivity to the provider
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#when-to-use-each-service" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1909,6 +1959,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#partner-sse-solutions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Partner SSE solutions
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Partner SSE solutions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#managed-connectivity-with-amazon-vpc-sse-connect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Managed connectivity with Amazon VPC SSE connect
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sse-connect-best-practices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SSE connect Best Practices
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#self-built-connectivity-to-the-provider" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Self-built connectivity to the provider
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#when-to-use-each-service" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1979,8 +2079,10 @@
 <p class="admonition-title">Prerequisites</p>
 <p>This section assumes familiarity with <a href="../../foundation/vpc/">Amazon <abbr title="Virtual Private Cloud">VPC</abbr></a> and <a href="../../foundation/organizations/">AWS Organizations</a>. Review those topics first if you're new to AWS networking fundamentals.</p>
 </div>
-<p>Giving authorized users and devices access to internal AWS applications is a distinct architectural concern from infrastructure connectivity. AWS provides two services that address it from opposite directions: <a href="https://docs.aws.amazon.com/vpn/latest/clientvpn-user/what-is.html">AWS Client <abbr title="Virtual Private Network">VPN</abbr></a> places the user on the network so they can reach applications by IP, while <a href="https://docs.aws.amazon.com/verified-access/latest/ug/what-is-verified-access.html">AWS Verified Access</a> places the application behind a zero-trust policy engine that authenticates and authorizes every request based on identity and device posture, with no <abbr title="Virtual Private Network">VPN</abbr> client for web applications (non-HTTP apps use a lightweight connectivity client). Both services work independently of whether your environment has hybrid connectivity; a pure-cloud organization needs remote access just as much as one with Direct Connect circuits.</p>
-<p>For new application access use cases, AWS Verified Access is the preferred option. Zero-trust application access scales better across large numbers of applications and users, removes the operational burden of maintaining <abbr title="Virtual Private Network">VPN</abbr> clients and endpoint certificates, and enforces per-request policies that are hard to replicate at the network layer.</p>
+<p>AWS offers two ways to give users access to private applications: network access, which places the device on the network, and zero-trust application access, which exposes one application per policy decision. Both work the same whether or not your environment has hybrid connectivity, and they differ in what the user is given.</p>
+<p><strong>Network access</strong> gives the user a place on the network. The device receives an IP address, and what it can reach is decided by routes and authorization rules, so reachability is broad and standing for the life of the connection. It fits administrators who work across many hosts and ports, non-<abbr title="Transmission Control Protocol">TCP</abbr> protocols, and applications that identify clients by IP address. In AWS, <a href="#aws-client-vpn">AWS Client <abbr title="Virtual Private Network">VPN</abbr></a> provides it.</p>
+<p><strong>Zero-trust application access</strong> gives the user access to an application, never to the network. Every request is authenticated and authorized against identity and device posture, and the application is reachable only through that policy point, so a compromised credential or device exposes one application, not a network range. The policy point can be run by AWS, with <a href="#aws-verified-access">AWS Verified Access</a>, or by a <a href="#partner-sse-solutions">partner Security Service Edge (SSE) solution</a>, which applies the same policy to private, SaaS, and internet access. A partner SSE solution reaches your AWS network through <a href="#managed-connectivity-with-amazon-vpc-sse-connect">Amazon <abbr title="Virtual Private Cloud">VPC</abbr> SSE connect</a>, a managed attachment to your Transit Gateway or Cloud WAN network, or through <a href="#self-built-connectivity-to-the-provider">connectivity you build yourself</a>.</p>
+<p>For new application access, prefer zero-trust application access. It scales better across many applications and users, removes the burden of maintaining <abbr title="Virtual Private Network">VPN</abbr> clients and endpoint certificates, and enforces per-request policy that is hard to replicate at the network layer. Choose the option by where your access policy already lives. If your users and branches already go through an SSE provider, extend that provider to AWS rather than adding a second policy point, and connect it through SSE connect when the provider is generally available; keep self-built connectivity for providers in preview, or providers and Regions that SSE connect doesn't cover yet. Otherwise, start with Verified Access. Keep network access for the cases that genuinely need it.</p>
 <h2 id="aws-client-vpn">AWS Client <abbr title="Virtual Private Network">VPN</abbr><a class="headerlink" href="#aws-client-vpn" title="Permanent link">&para;</a></h2>
 <p>AWS Client <abbr title="Virtual Private Network">VPN</abbr> is a managed OpenVPN-compatible service that gives end users a network-level connection into a <abbr title="Virtual Private Cloud">VPC</abbr>. Each connected client receives an IP address from a client <abbr title="Classless Inter-Domain Routing">CIDR</abbr> you configure, and can reach resources in the associated <abbr title="Virtual Private Cloud">VPC</abbr> (and, through transit paths, other VPCs and on-premises networks). Authentication supports Active Directory, SAML-based federation with identity providers such as AWS <abbr title="Identity and Access Management">IAM</abbr> Identity Center, and certificate-based mutual authentication.</p>
 <p>Client <abbr title="Virtual Private Network">VPN</abbr> fits when users genuinely need network-layer reachability: administrators who need ad-hoc access across many hosts and ports in a subnet (not a single managed application), tools that require direct IP connectivity or non-<abbr title="Transmission Control Protocol">TCP</abbr> protocols, or legacy applications that authenticate clients by IP address. It also fits established workflows where users are already trained on a <abbr title="Virtual Private Network">VPN</abbr> client and the applications haven't been refactored for identity-aware access.</p>
@@ -2002,8 +2104,8 @@
 <p>AWS Verified Access provides zero-trust access to corporate applications without a <abbr title="Virtual Private Network">VPN</abbr> client. Users reach an application through a browser or an application-specific client, and Verified Access evaluates every request against a policy that combines identity (from AWS <abbr title="Identity and Access Management">IAM</abbr> Identity Center or a third-party identity provider) and device posture (from an integrated device-trust provider such as CrowdStrike or a mobile-device-management vendor). Requests that don't satisfy the policy are rejected. Requests that satisfy it are forwarded to the application.</p>
 <p>Verified Access supports both web-based applications (HTTP/HTTPS) and non-web applications reached over <abbr title="Transmission Control Protocol">TCP</abbr>, SSH, or RDP. Web applications are reached through a standard browser with no client to install; non-HTTP(S) endpoints require the <a href="https://docs.aws.amazon.com/verified-access/latest/ug/connectivity-client.html">Verified Access Connectivity Client</a> on the user's device. The policies are centrally managed in AWS, expressed in Cedar policy language, and evaluated per-request against identity, device posture, and request context, so every individual request is authorized on its own rather than inheriting the standing reachability of a network connection.</p>
 <h3 id="aws-verified-access-best-practices">AWS Verified Access Best Practices<a class="headerlink" href="#aws-verified-access-best-practices" title="Permanent link">&para;</a></h3>
-<h4 id="start-with-verified-access-for-every-new-application-access-use-case">Start with Verified Access for every new application access use case<a class="headerlink" href="#start-with-verified-access-for-every-new-application-access-use-case" title="Permanent link">&para;</a></h4>
-<p>For new application access use cases, AWS Verified Access is the preferred option because:</p>
+<h4 id="start-with-verified-access-when-you-dont-already-use-an-sse-provider">Start with Verified Access when you don't already use an SSE provider<a class="headerlink" href="#start-with-verified-access-when-you-dont-already-use-an-sse-provider" title="Permanent link">&para;</a></h4>
+<p>Where your users don't already go through an SSE provider, AWS Verified Access is the preferred option for new application access because:</p>
 <ul>
 <li><strong>No <abbr title="Virtual Private Network">VPN</abbr> client to deploy, distribute, or maintain on endpoints.</strong> Users reach applications through standard clients they already use (browsers or protocol-specific clients).</li>
 <li><strong>Per-request policy evaluation</strong> with identity and device posture, instead of the standing network reachability a <abbr title="Virtual Private Network">VPN</abbr> connection grants once posture passes.</li>
@@ -2023,13 +2125,90 @@
 <li>Consolidate on Verified Access over time as the application portfolio modernizes</li>
 </ol>
 <p>The <a href="https://aws.amazon.com/blogs/networking-and-content-delivery/aws-client-vpn-and-aws-verified-access-migration-and-interoperability-patterns/">Client <abbr title="Virtual Private Network">VPN</abbr> and Verified Access interoperability patterns</a> cover these migration paths in detail.</p>
+<h2 id="partner-sse-solutions">Partner SSE solutions<a class="headerlink" href="#partner-sse-solutions" title="Permanent link">&para;</a></h2>
+<p>A Security Service Edge (SSE) provider delivers zero-trust access to private applications together with secure internet and SaaS access, from one policy point that the provider operates. Users and branches connect to the provider solution, the solution authenticates them, applies policy and inspects traffic, and can apply source <abbr title="Network Address Translation">NAT</abbr>. Allowed traffic for private applications is then forwarded into your AWS network. The AWS design decision is how that traffic reaches your network: through Amazon <abbr title="Virtual Private Cloud">VPC</abbr> SSE connect, the managed option and the recommended one for providers that are generally available, or through connectivity you build and operate yourself.</p>
+<h3 id="managed-connectivity-with-amazon-vpc-sse-connect">Managed connectivity with Amazon <abbr title="Virtual Private Cloud">VPC</abbr> SSE connect<a class="headerlink" href="#managed-connectivity-with-amazon-vpc-sse-connect" title="Permanent link">&para;</a></h3>
+<p><a href="https://docs.aws.amazon.com/network-manager/latest/sse-connect/what-is-sse-connect.html">Amazon <abbr title="Virtual Private Cloud">VPC</abbr> SSE connect</a> connects a Transit Gateway or Cloud WAN core network to an SSE provider through a managed attachment, with no tunnels or connector appliances to operate. The provider peers with SSE connect in the Regions you select, and users reach private applications in any attached network from wherever they enter the provider's service.</p>
+<p>AWS provides the connectivity only. User authentication, inspection, security policy, and source <abbr title="Network Address Translation">NAT</abbr> are done by the provider, under your agreement with it. Supported providers and Regions differ; check the providers listed in AWS Marketplace for SSE connect before you plan. Evaluate providers that are in preview before you rely on them, and don't build production user access on them.</p>
+<h3 id="sse-connect-best-practices">SSE connect Best Practices<a class="headerlink" href="#sse-connect-best-practices" title="Permanent link">&para;</a></h3>
+<h4 id="check-the-attachment-prerequisites-and-split-the-work-by-owner">Check the attachment prerequisites and split the work by owner<a class="headerlink" href="#check-the-attachment-prerequisites-and-split-the-work-by-owner" title="Permanent link">&para;</a></h4>
+<p>Transit Gateway and Cloud WAN each put their own limits on the SSE connect attachment. Check the limits for the service you use, and agree who owns each step before you create the attachment. In both cases the SSE connect owner creates the attachment.</p>
+<ul>
+<li><strong>Transit Gateway:</strong> the transit gateway must have encryption support, 1:1 <abbr title="Network Address Translation">NAT</abbr>, and policy-based routing disabled (<a href="https://docs.aws.amazon.com/vpc/latest/tgw/create-sse-connect-attachment.html">prerequisites</a>). If yours uses any of them, it can't take the attachment. A separate transit gateway for SSE connect, connected to yours by <a href="https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html#tgw-route-table-peering">peering</a>, is an option, but peering supports only static routes. Plan the route exchange in both directions as static routes, and confirm what the provider learns with <code>GetSseConnectRoutes</code> before you move users. The SSE connect owner is the only one who can delete the attachment. When another account owns the transit gateway, that account shares it through AWS RAM, accepts the attachment, and associates and propagates its routes.</li>
+<li><strong>Cloud WAN:</strong> there are no feature prerequisites, but you get one SSE connect attachment per core network, and it serves the whole core network (<a href="https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-sse-attachment.html#cloudwan-sse-attachment-limits">limitations</a>). The core network policy owner adds the network function group, the attachment policy rule, and the <code>send-to</code> actions. The attachment's tags can't change after creation, and an attachment without the tag the rule matches shows as available but carries no traffic, so agree the tags with the policy owner first.</li>
+</ul>
+<h4 id="decide-where-the-providers-default-routes-land">Decide where the provider's default routes land<a class="headerlink" href="#decide-where-the-providers-default-routes-land" title="Permanent link">&para;</a></h4>
+<p>The attachment brings <code>0.0.0.0/0</code> and <code>::/0</code> together with the provider's source <abbr title="Network Address Translation">NAT</abbr> ranges, when the provider assigns them, and you can't take the ranges that return traffic needs without the default routes. Anything without a more specific route, east-west included, then goes to the provider, so design user access and internet egress together.</p>
+<ul>
+<li><strong>Transit Gateway:</strong> the provider learns the routes of the associated route table, so associate the attachment with one that holds only the application prefixes users should reach, and propagate only into route tables that return traffic to users. An existing static default route keeps precedence, per address family. Don't create static routes to the attachment.</li>
+<li><strong>Cloud WAN:</strong> a <code>send-to</code> action shares the segment's prefixes with the provider and brings the provider's <code>0.0.0.0/0</code> and <code>::/0</code> into the segment. More specific routes still take their direct path. Use <code>send-to</code> only on segments where egress through the provider is acceptable, or put the applications users reach in a dedicated segment. The attachment can't be used with <code>send-via</code>.</li>
+</ul>
+<h4 id="plan-the-prefixes-you-expose">Plan the prefixes you expose<a class="headerlink" href="#plan-the-prefixes-you-expose" title="Permanent link">&para;</a></h4>
+<p>The provider learns every prefix in the Transit Gateway route table associated with the attachment, or in every Cloud WAN segment with a <code>send-to</code> action for it. Control the count by choosing which VPCs propagate into that route table, or which segments send to the provider, and check it against the current <a href="https://docs.aws.amazon.com/network-manager/latest/sse-connect/sse-connect-quotas.html">SSE connect quotas</a>. Plan <abbr title="Internet Protocol version 4">IPv4</abbr> and <abbr title="Internet Protocol version 6">IPv6</abbr> prefixes together: the provider can reach an application over an address family only if that family's prefix is in the route table or segment. Prefixes advertised through attachments on the same SSE connect must not overlap.</p>
+<h4 id="allow-the-providers-source-nat-ranges">Allow the provider's source <abbr title="Network Address Translation">NAT</abbr> ranges<a class="headerlink" href="#allow-the-providers-source-nat-ranges" title="Permanent link">&para;</a></h4>
+<p>Traffic from users arrives from the provider's source <abbr title="Network Address Translation">NAT</abbr> ranges, not from user addresses. Allow every range listed as type <code>SNAT</code> in <code>GetSseConnectRoutes</code>, <abbr title="Internet Protocol version 4">IPv4</abbr> and <abbr title="Internet Protocol version 6">IPv6</abbr>, in security groups, network ACLs, host firewalls, and application allowlists. Flow logs show those addresses too, so per-user attribution lives in the provider's logs.</p>
+<h4 id="confirm-routes-before-moving-users">Confirm routes before moving users<a class="headerlink" href="#confirm-routes-before-moving-users" title="Permanent link">&para;</a></h4>
+<p>Routes appear only after the account link is <code>LINKED</code> and the Region's peer is <code>HEALTHY</code> (<a href="https://docs.aws.amazon.com/network-manager/latest/sse-connect/sse-connect-troubleshooting.html">troubleshooting</a>). Before you move users, confirm both, and check that the expected <abbr title="Internet Protocol version 4">IPv4</abbr> and <abbr title="Internet Protocol version 6">IPv6</abbr> routes, including both default routes, are present with <code>SearchTransitGatewayRoutes</code> or the Cloud WAN routing information on the AWS side, and <code>GetSseConnectRoutes</code> for what the provider exchanges. After you move users, monitor them as described in <a href="../../observability/service-monitoring/#amazon-vpc-sse-connect">AWS Services Monitoring</a>.</p>
+<h4 id="account-for-every-cost-layer">Account for every cost layer<a class="headerlink" href="#account-for-every-cost-layer" title="Permanent link">&para;</a></h4>
+<p>SSE connect charges per Region per hour and per subscribed user per month, as reported by the provider (<a href="https://aws.amazon.com/vpc/pricing/">Amazon <abbr title="Virtual Private Cloud">VPC</abbr> pricing</a>). Transit Gateway or Cloud WAN attachment and data processing charges apply as usual, and the provider bills its subscription separately. When you compare it with Client <abbr title="Virtual Private Network">VPN</abbr> or Verified Access, include the provider subscription, because your organization usually pays it already for SaaS and internet access.</p>
+<h3 id="self-built-connectivity-to-the-provider">Self-built connectivity to the provider<a class="headerlink" href="#self-built-connectivity-to-the-provider" title="Permanent link">&para;</a></h3>
+<p>Build the connectivity yourself when your provider isn't supported by SSE connect or is still in preview, or SSE connect doesn't cover the Regions you need. It is the same routed design as <a href="../internet/#external-security-provider-egress">external security-provider egress</a>, in the other direction: the provider sends user traffic into your network instead of receiving workload traffic from it. Two shapes are common:</p>
+<ul>
+<li><strong>Tunnels from the provider</strong> to Transit Gateway or Cloud WAN over Site-to-Site <abbr title="Virtual Private Network">VPN</abbr>, or Connect when the provider edge is reached through a <abbr title="Virtual Private Cloud">VPC</abbr>-hosted appliance. One set of tunnels serves every network behind the hub.</li>
+<li><strong>Provider connector appliances in your VPCs</strong>, which open outbound connections to the provider so that no inbound routing is needed. Each <abbr title="Virtual Private Cloud">VPC</abbr>, or group of VPCs, needs its own connector deployment, which becomes hard to operate across many VPCs.</li>
+</ul>
+<p>For the tunnel shape:</p>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Recommended design</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Routing boundary</strong></td>
+<td>Place the provider attachments in a dedicated Transit Gateway route table or Cloud WAN segment. If the same provider also carries internet egress, reuse the external routing domain from the egress design</td>
+<td>User traffic from the provider has a different trust boundary from on-premises and <abbr title="Virtual Private Cloud">VPC</abbr>-to-<abbr title="Virtual Private Cloud">VPC</abbr> traffic</td>
+</tr>
+<tr>
+<td><strong>Route exchange</strong></td>
+<td>Advertise only the application prefixes users should reach, summarized where the hub supports it (Cloud WAN routing policies), and learn the provider's source <abbr title="Network Address Translation">NAT</abbr> ranges. Accept the provider's default route only if the provider is also your internet egress path</td>
+<td>A default route accepted for user access pulls internet-bound and unmatched east-west traffic to the provider</td>
+</tr>
+<tr>
+<td><strong>Source identity</strong></td>
+<td>Allow the provider's source <abbr title="Network Address Translation">NAT</abbr> ranges in security groups, network ACLs, host firewalls, and allowlists</td>
+<td>Traffic arrives from the provider's addresses, so per-user attribution lives in the provider's logs</td>
+</tr>
+<tr>
+<td><strong>Resilience and monitoring</strong></td>
+<td>Use tunnels to separate provider points of presence, with ECMP for equal paths or <abbr title="Border Gateway Protocol">BGP</abbr> preference for active/standby. Alarm on <a href="../../observability/service-monitoring/#site-to-site-vpn"><code>TunnelState</code></a> and confirm advertisements in the provider's <abbr title="Border Gateway Protocol">BGP</abbr> view</td>
+<td>When a provider location withdraws its routes, users move to the next path only if that path has the right routes and capacity</td>
+</tr>
+<tr>
+<td><strong>Capacity and cost</strong></td>
+<td>Size against per-tunnel throughput and per-attachment route quotas (<a href="https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html">Site-to-Site <abbr title="Virtual Private Network">VPN</abbr></a>, <a href="https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-quotas.html">Transit Gateway</a>, <a href="https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-quotas.html">Cloud WAN</a>), and count tunnel and attachment hours, processing, and data transfer out</td>
+<td>Tunnels are the throughput and route-scale limit of this design, and you operate them</td>
+</tr>
+</tbody>
+</table>
+<p>When your provider becomes generally available on SSE connect in your Regions, plan the move to SSE connect: the routing domain and the prefix plan carry over, and the tunnels or connectors go away.</p>
 <h2 id="when-to-use-each-service">When to use each service<a class="headerlink" href="#when-to-use-each-service" title="Permanent link">&para;</a></h2>
+<p><strong>A partner SSE solution</strong> is the right choice when:</p>
+<ul>
+<li>The organization already routes its users and branches through an SSE provider</li>
+<li>You want one policy point for private, SaaS, and internet access, enforced by the provider</li>
+</ul>
+<p>Connect it through Amazon <abbr title="Virtual Private Cloud">VPC</abbr> SSE connect when the provider is generally available for workforce access and your applications are reached through Transit Gateway or Cloud WAN. Use self-built tunnels or connectors where the provider is in preview, or where SSE connect doesn't cover the provider or Region yet.</p>
+<p>A partner SSE solution is <strong>not</strong> the right choice when the organization doesn't route its users through an SSE provider (use Verified Access), or when users need a routable IP address inside the <abbr title="Virtual Private Cloud">VPC</abbr> (use Client <abbr title="Virtual Private Network">VPN</abbr>).</p>
 <p><strong>AWS Verified Access</strong> is the right choice when:</p>
 <ul>
+<li>The organization doesn't already route its users through an SSE provider</li>
 <li>Users need access to web applications (HTTP/HTTPS) or <abbr title="Transmission Control Protocol">TCP</abbr>/SSH/RDP services</li>
 <li>You want per-request authorization (identity, device posture, and request context evaluated on every request) rather than periodic re-evaluation of a standing network connection</li>
 <li>You want to eliminate <abbr title="Virtual Private Network">VPN</abbr> client deployment and maintenance</li>
-<li>You're onboarding new applications to remote access</li>
 </ul>
 <p><strong>AWS Client <abbr title="Virtual Private Network">VPN</abbr></strong> is the right choice when:</p>
 <ul>
@@ -2038,7 +2217,7 @@
 <li>Legacy protocols or workflows depend on the user having a routable IP inside the <abbr title="Virtual Private Cloud">VPC</abbr></li>
 <li>The organization has established <abbr title="Virtual Private Network">VPN</abbr>-based workflows that haven't been migrated yet</li>
 </ul>
-<p>AWS Client <abbr title="Virtual Private Network">VPN</abbr> is <strong>not</strong> the long-term answer for application access. For any new application, start with Verified Access and use Client <abbr title="Virtual Private Network">VPN</abbr> only for the genuine network-layer cases.</p>
+<p>AWS Client <abbr title="Virtual Private Network">VPN</abbr> is <strong>not</strong> the long-term answer for application access. For any new application, start with zero-trust application access and use Client <abbr title="Virtual Private Network">VPN</abbr> only for the genuine network-layer cases.</p>
 <h2 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h2>
 <div class="grid cards">
 <ul>
@@ -2066,16 +2245,23 @@
 <p>Per-application-hour and per-GB data processing charges for Verified Access endpoints.</p>
 <p><a href="https://aws.amazon.com/verified-access/pricing/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Pricing</a></p>
 </li>
+<li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 4v18h16v2H4c-1.1 0-2-.9-2-2V4zm11 3h5.5L15 1.5zM8 0h8l6 6v12c0 1.11-.89 2-2 2H8a2 2 0 0 1-2-2V2c0-1.11.89-2 2-2m9 16v-2H8v2zm3-4v-2H8v2z"/></svg></span> <strong>Amazon <abbr title="Virtual Private Cloud">VPC</abbr> SSE connect documentation</strong></p>
+<hr />
+<p>How SSE connect peers with your provider, account linking, routing, monitoring, and quotas, with the Transit Gateway and Cloud WAN attachment pages.</p>
+<p><a href="https://docs.aws.amazon.com/network-manager/latest/sse-connect/what-is-sse-connect.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> User Guide</a> / <a href="https://docs.aws.amazon.com/network-manager/latest/sse-connect/sse-connect-attachments-routing.html">Attachments and routing</a> / <a href="https://docs.aws.amazon.com/vpc/latest/tgw/tgw-sse-connect.html">Transit Gateway attachments</a> / <a href="https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-sse-attachment.html">Cloud WAN attachments</a></p>
+</li>
 </ul>
 </div>
 <h2 id="related-pages">Related pages<a class="headerlink" href="#related-pages" title="Permanent link">&para;</a></h2>
 <p><strong>Relationship to other Connectivity topics:</strong></p>
 <ul>
-<li><strong><a href="../hybrid-multicloud/">Hybrid &amp; Multi-Cloud Connectivity</a></strong> — Hybrid connectivity provides the infrastructure-level path between on-premises and AWS. Remote access provides the user-level path to applications. The two are independent: Verified Access and Client <abbr title="Virtual Private Network">VPN</abbr> work without any hybrid connectivity in place.</li>
+<li><strong><a href="../internet/#external-security-provider-egress">Internet Connectivity</a></strong>: Self-built connectivity to an SSE provider mirrors the external security-provider egress design, and an SSE connect attachment brings the provider's default routes into your network, so user access and internet egress through the same provider are designed together.</li>
+<li><strong><a href="../hybrid-multicloud/">Hybrid &amp; Multi-Cloud Connectivity</a></strong>: Hybrid connectivity provides the infrastructure-level path between on-premises and AWS. Remote access provides the user-level path to applications. The two are independent: Client <abbr title="Virtual Private Network">VPN</abbr>, Verified Access, and partner SSE solutions work without any hybrid connectivity in place.</li>
 </ul>
 <p><strong>Relationship to Security topics:</strong></p>
 <ul>
-<li><strong><a href="../../security/segmentation/">Network Segmentation</a></strong> — Verified Access auth policies provide identity-based segmentation at the application boundary. Client <abbr title="Virtual Private Network">VPN</abbr> authorization rules provide network-level segmentation for <abbr title="Virtual Private Network">VPN</abbr> users.</li>
+<li><strong><a href="../../security/segmentation/">Network Segmentation</a></strong>: Verified Access auth policies and SSE provider policies provide identity-based segmentation at the application boundary. Client <abbr title="Virtual Private Network">VPN</abbr> authorization rules provide network-level segmentation for <abbr title="Virtual Private Network">VPN</abbr> users.</li>
 </ul>
 
 
@@ -2099,7 +2285,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 16, 2026 15:38:39 UTC">October 16, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 5, 2026 21:25:31 UTC">December 5, 2026</span>
   </span>
 
     

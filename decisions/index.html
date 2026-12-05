@@ -2065,9 +2065,15 @@
 </tr>
 <tr>
 <td>Give remote users access to applications</td>
-<td><strong>AWS Verified Access</strong> (preferred) — zero-trust per-request authorization at the application layer, no <abbr title="Virtual Private Network">VPN</abbr> to operate for web apps (non-HTTP apps use the Verified Access Connectivity Client)</td>
-<td>Use Client <abbr title="Virtual Private Network">VPN</abbr> only when users need true network-layer reachability — a routable IP inside the <abbr title="Virtual Private Cloud">VPC</abbr> to reach arbitrary hosts, ports, and non-<abbr title="Transmission Control Protocol">TCP</abbr> protocols — rather than access to specific applications</td>
+<td><strong>AWS Verified Access</strong> (preferred when users don't already go through an SSE provider) — zero-trust per-request authorization at the application layer, no <abbr title="Virtual Private Network">VPN</abbr> to operate for web apps (non-HTTP apps use the Verified Access Connectivity Client)</td>
+<td>Use Client <abbr title="Virtual Private Network">VPN</abbr> only when users need true network-layer reachability — a routable IP inside the <abbr title="Virtual Private Cloud">VPC</abbr> to reach arbitrary hosts, ports, and non-<abbr title="Transmission Control Protocol">TCP</abbr> protocols — rather than access to specific applications. If users already go through an SSE provider, extend that provider instead (next row)</td>
 <td><a href="../connectivity/remote-access/">Remote Access</a></td>
+</tr>
+<tr>
+<td>Extend an existing SSE provider to applications in AWS</td>
+<td><strong>Amazon <abbr title="Virtual Private Cloud">VPC</abbr> SSE connect</strong> — managed attachment from an SSE provider that is generally available for workforce access to Transit Gateway or Cloud WAN, with no tunnels or connector appliances to operate</td>
+<td>Brings the provider's default routes into the associated route table or <code>send-to</code> segments, so design user access and internet egress together. Covers generally available providers and supported Regions only; evaluate providers in preview first, and build tunnels or deploy connectors elsewhere</td>
+<td><a href="../connectivity/remote-access/#partner-sse-solutions">Remote Access</a></td>
 </tr>
 </tbody>
 </table>
@@ -2270,7 +2276,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 26, 2026 01:11:07 UTC">November 26, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 4, 2026 23:42:18 UTC">December 4, 2026</span>
   </span>
 
     

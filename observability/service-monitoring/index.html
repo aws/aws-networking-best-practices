@@ -1498,6 +1498,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#amazon-vpc-sse-connect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Amazon VPC SSE connect
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2095,6 +2106,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#amazon-vpc-sse-connect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Amazon VPC SSE connect
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2621,6 +2643,29 @@
 <li><strong>Aggregates hide the constraint.</strong> The connection limit applies per destination IP, so watch <code>ActiveFlows</code> per resource configuration and Availability Zone, not gateway-wide. A group configuration reports the sum of its children, and dimension sets can't be combined (for example, gateway with service network resource association). Anomaly detection shows deviation from normal, not distance from capacity, so <code>PortAllocationErrors</code> is the authoritative signal.</li>
 </ul>
 <p><strong><em>Key insight:</em></strong> <em><code>PortAllocationErrors</code> can't be fixed in place. <abbr title="Internet Protocol version 4">IPv4</abbr> addresses per ENI and Availability Zones are set at creation, so the remediation is a new gateway with its resource configurations recreated. Alarm on it to plan the replacement, and <a href="../../connectivity/within-aws/#size-the-resource-gateway-for-your-connection-volume">size the gateway for growth up front</a>.</em></p>
+<h3 id="amazon-vpc-sse-connect">Amazon <abbr title="Virtual Private Cloud">VPC</abbr> SSE connect<a class="headerlink" href="#amazon-vpc-sse-connect" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Why it matters</th>
+<th>Alarm condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Link status and peer health (custom, from <code>GetSseConnect</code>)</td>
+<td>Routes appear only while the account link is <code>LINKED</code> and the Region's peer is <code>HEALTHY</code>. A peer that leaves <code>HEALTHY</code> withdraws that Region's path to the provider, and users who enter through it lose access to private applications.</td>
+<td>Link status != <code>LINKED</code>, or any Region's peer != <code>HEALTHY</code>, for 1 period</td>
+</tr>
+<tr>
+<td><code>BytesIn</code> / <code>BytesOut</code> on the transit gateway SSE connect attachment (<code>AWS/TransitGateway</code>)</td>
+<td>Confirms user traffic reaches your network from the provider and return traffic leaves it. Zero in one direction points at missing routes or source <abbr title="Network Address Translation">NAT</abbr> ranges not allowed by security groups.</td>
+<td>Anomaly detection; alert on zero traffic when traffic is expected</td>
+</tr>
+</tbody>
+</table>
+<p>For a Cloud WAN SSE connect attachment, use the bytes received and sent on the attachment details page in the Network Manager console. Link status and peer health are available from the console and the API, not as CloudWatch metrics, so poll <code>GetSseConnect</code> on a schedule and publish them as custom metrics. Count learned prefixes against the SSE connect quota as described in <a href="#monitor-quotas-before-you-hit-them">Monitor quotas before you hit them</a>. See <a href="https://docs.aws.amazon.com/network-manager/latest/sse-connect/sse-connect-monitoring.html">Monitor Amazon <abbr title="Virtual Private Cloud">VPC</abbr> SSE connect</a> for the console views and API operations.</p>
 <h2 id="best-practices">Best Practices<a class="headerlink" href="#best-practices" title="Permanent link">&para;</a></h2>
 <h3 id="alarm-design">Alarm design<a class="headerlink" href="#alarm-design" title="Permanent link">&para;</a></h3>
 <h4 id="alarm-on-state-changes-not-just-thresholds">Alarm on state changes, not just thresholds<a class="headerlink" href="#alarm-on-state-changes-not-just-thresholds" title="Permanent link">&para;</a></h4>
@@ -2685,6 +2730,10 @@
 <tr>
 <td>AWS Network Firewall</td>
 <td>Rule groups per firewall policy</td>
+</tr>
+<tr>
+<td>Amazon <abbr title="Virtual Private Cloud">VPC</abbr> SSE connect</td>
+<td>Prefixes per SSE connect, counted from <code>GetSseConnectRoutes</code>; prefixes advertised through all attachments on the same SSE connect count together</td>
 </tr>
 </tbody>
 </table>
@@ -2956,7 +3005,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 3, 2026 22:59:43 UTC">December 3, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 4, 2026 23:42:18 UTC">December 4, 2026</span>
   </span>
 
     
