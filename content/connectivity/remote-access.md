@@ -97,7 +97,7 @@ AWS provides the connectivity only. User authentication, inspection, security po
 
 Transit Gateway and Cloud WAN each put their own limits on the SSE connect attachment. Check the limits for the service you use, and agree who owns each step before you create the attachment. In both cases the SSE connect owner creates the attachment.
 
-* **Transit Gateway:** the transit gateway must have encryption support, 1:1 NAT, and policy-based routing disabled ([prerequisites](https://docs.aws.amazon.com/vpc/latest/tgw/create-sse-connect-attachment.html)). If yours uses any of them, keep it as it is and attach SSE connect to a separate transit gateway that you connect to your network. The SSE connect owner is the only one who can delete the attachment. When another account owns the transit gateway, that account shares it through AWS RAM, accepts the attachment, and associates and propagates its routes.
+* **Transit Gateway:** the transit gateway must have encryption support, 1:1 NAT, and policy-based routing disabled ([prerequisites](https://docs.aws.amazon.com/vpc/latest/tgw/create-sse-connect-attachment.html)). If yours uses any of them, it can't take the attachment. A separate transit gateway for SSE connect, connected to yours by [peering](https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html#tgw-route-table-peering), is an option, but peering supports only static routes. Plan the route exchange in both directions as static routes, and confirm what the provider learns with `GetSseConnectRoutes` before you move users. The SSE connect owner is the only one who can delete the attachment. When another account owns the transit gateway, that account shares it through AWS RAM, accepts the attachment, and associates and propagates its routes.
 * **Cloud WAN:** there are no feature prerequisites, but you get one SSE connect attachment per core network, and it serves the whole core network ([limitations](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-sse-attachment.html#cloudwan-sse-attachment-limits)). The core network policy owner adds the network function group, the attachment policy rule, and the `send-to` actions. The attachment's tags can't change after creation, and an attachment without the tag the rule matches shows as available but carries no traffic, so agree the tags with the policy owner first.
 
 #### Decide where the provider's default routes land
@@ -109,7 +109,7 @@ The attachment brings `0.0.0.0/0` and `::/0` together with the provider's source
 
 #### Plan the prefixes you expose
 
-The provider learns every prefix in the Transit Gateway route table associated with the attachment, or in every Cloud WAN segment with a `send-to` action for it. Control the count by choosing which VPCs propagate into that route table, or which segments send to the provider, and check it against the current [SSE connect quotas](https://docs.aws.amazon.com/network-manager/latest/sse-connect/sse-connect-quotas.html). Prefixes advertised through attachments on the same SSE connect must not overlap.
+The provider learns every prefix in the Transit Gateway route table associated with the attachment, or in every Cloud WAN segment with a `send-to` action for it. Control the count by choosing which VPCs propagate into that route table, or which segments send to the provider, and check it against the current [SSE connect quotas](https://docs.aws.amazon.com/network-manager/latest/sse-connect/sse-connect-quotas.html). Plan IPv4 and IPv6 prefixes together: the provider can reach an application over an address family only if that family's prefix is in the route table or segment. Prefixes advertised through attachments on the same SSE connect must not overlap.
 
 #### Allow the provider's source NAT ranges
 
@@ -117,7 +117,7 @@ Traffic from users arrives from the provider's source NAT ranges, not from user 
 
 #### Confirm routes before moving users
 
-Routes appear only after the account link is `LINKED` and the Region's peer is `HEALTHY` ([troubleshooting](https://docs.aws.amazon.com/network-manager/latest/sse-connect/sse-connect-troubleshooting.html)). Before you move users, confirm both, and check that the expected routes are present with `SearchTransitGatewayRoutes` or the Cloud WAN routing information on the AWS side, and `GetSseConnectRoutes` for what the provider exchanges. After you move users, monitor them as described in [AWS Services Monitoring](../observability/service-monitoring.md#amazon-vpc-sse-connect).
+Routes appear only after the account link is `LINKED` and the Region's peer is `HEALTHY` ([troubleshooting](https://docs.aws.amazon.com/network-manager/latest/sse-connect/sse-connect-troubleshooting.html)). Before you move users, confirm both, and check that the expected IPv4 and IPv6 routes, including both default routes, are present with `SearchTransitGatewayRoutes` or the Cloud WAN routing information on the AWS side, and `GetSseConnectRoutes` for what the provider exchanges. After you move users, monitor them as described in [AWS Services Monitoring](../observability/service-monitoring.md#amazon-vpc-sse-connect).
 
 #### Account for every cost layer
 
