@@ -1483,6 +1483,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#paths-with-multipath-resilience" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Paths with Multipath Resilience
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#alarming-on-attribution" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2002,6 +2013,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#paths-with-multipath-resilience" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Paths with Multipath Resilience
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#alarming-on-attribution" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2353,6 +2375,15 @@
 <p>A probe that fails because a security group, network <abbr title="Access Control List">ACL</abbr>, or firewall drops it produces packet loss that looks like a network problem. Pick a stable destination IP address that you control and that always answers the probe protocol. Allow the full <abbr title="Transmission Control Protocol">TCP</abbr> source port range that the probes rotate through when you use <abbr title="Transmission Control Protocol">TCP</abbr> probes. Do not use reserved or AWS-internal addresses, such as link-local addresses (including the instance metadata address) or 10.0.0.2, as destinations: the probe traffic never leaves the AWS data center, so round-trip time reads artificially low.</p>
 <p>Probes on inter-Region paths send more traffic than probes on other paths to cover additional network paths, so treat them as steady background load on the peering connection and the destination host. Probes also use managed elastic network interfaces in the monitored subnet. Include them in <a href="../../foundation/subnets/">subnet IP planning</a> and in the rules that govern the subnet.</p>
 <p><strong><em>Key insight:</em></strong> <em>An NHI on a Transit Gateway inter-Region path answers "was the AWS network between my subnet and the peering connection impaired?" It does not answer "is everything between my two workloads healthy?"</em></p>
+<h3 id="paths-with-multipath-resilience">Paths with Multipath Resilience<a class="headerlink" href="#paths-with-multipath-resilience" title="Permanent link">&para;</a></h3>
+<h4 id="read-multipath-resilience-metrics-as-backbone-only-evidence">Read Multipath Resilience metrics as backbone-only evidence<a class="headerlink" href="#read-multipath-resilience-metrics-as-backbone-only-evidence" title="Permanent link">&para;</a></h4>
+<p><a href="../../foundation/regions-azs/#cross-region-traffic-on-the-aws-backbone">Multipath Resilience</a> metrics are published per direction for <abbr title="Virtual Private Cloud">VPC</abbr> peering, Transit Gateway peering, and Cloud WAN: packets sent and delivered, availability per minute, and <code>MultipathResilienceSLANonCompliantSecondsToPeer</code> for tracking the SLA. Two properties limit what they tell you:</p>
+<ul>
+<li><strong>They cover only the backbone between Regions.</strong> They exclude everything inside each Region, including the VPCs, transit gateways or Core Network Edges, and attachments. A healthy Multipath Resilience metric with a degraded workload points to a segment it doesn't measure, the same reasoning as for the <a href="#network-health-indicator">NHI</a>.</li>
+<li><strong>Quiet minutes read as healthy.</strong> Minutes with too little traffic to measure report full availability, and minutes with no traffic report no value. A standby path can look fully available while carrying almost nothing.</li>
+</ul>
+<p>Keep Network Synthetic Monitor probes on paths with Multipath Resilience, one monitor per Region as for <a href="#place-a-monitor-in-every-region-that-originates-critical-traffic">Transit Gateway peering</a>, so the end-to-end path is measured whatever the traffic level. Alarm on the SLA metric for the path owner, and keep the NHI and probe alarms for attribution.</p>
+<p><strong><em>Key insight:</em></strong> <em>Multipath Resilience metrics answer "did the backbone between my Regions deliver?" They don't answer "did my workloads reach each other?"</em></p>
 <h3 id="alarming-on-attribution">Alarming on attribution<a class="headerlink" href="#alarming-on-attribution" title="Permanent link">&para;</a></h3>
 <h4 id="combine-the-nhi-with-packet-loss-and-round-trip-time">Combine the NHI with packet loss and round-trip time<a class="headerlink" href="#combine-the-nhi-with-packet-loss-and-round-trip-time" title="Permanent link">&para;</a></h4>
 <p>An NHI alarm alone tells you AWS may be involved but not whether your users are affected. A packet loss or round-trip time alarm alone does not tell you who owns the problem. Use a <a href="../service-monitoring/#use-composite-alarms-to-reduce-noise">composite alarm</a> that requires both, and route the two outcomes differently:</p>
@@ -2605,7 +2636,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 24, 2026 23:14:00 UTC">November 24, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 2, 2026 21:34:54 UTC">December 2, 2026</span>
   </span>
 
     

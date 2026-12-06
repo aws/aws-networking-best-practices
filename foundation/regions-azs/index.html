@@ -620,6 +620,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#cross-region-traffic-on-the-aws-backbone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cross-Region traffic on the AWS backbone
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1975,6 +1986,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#cross-region-traffic-on-the-aws-backbone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cross-Region traffic on the AWS backbone
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2214,7 +2236,7 @@
 <tr>
 <td><strong>Service availability</strong></td>
 <td>Newer networking services (<abbr title="Virtual Private Cloud">VPC</abbr> Lattice, Cloud WAN, <abbr title="Internet Protocol version 6">IPv6</abbr>-only subnets) launch in major Regions first. Choosing a smaller Region may limit your architecture options.</td>
-<td>Verify that every service in your design is available in the target Region before deployment.</td>
+<td>Verify that every service in your design is available in the target Region before deployment. Multipath Resilience applies only between two Regions that both support it, so check both Regions of each cross-Region pair.</td>
 </tr>
 <tr>
 <td><strong><abbr title="Internet Protocol version 6">IPv6</abbr> service readiness</strong></td>
@@ -2233,6 +2255,11 @@
 </tr>
 </tbody>
 </table>
+<h3 id="cross-region-traffic-on-the-aws-backbone">Cross-Region traffic on the AWS backbone<a class="headerlink" href="#cross-region-traffic-on-the-aws-backbone" title="Permanent link">&para;</a></h3>
+<p>Traffic between AWS Regions travels on the <a href="https://aws.amazon.com/about-aws/global-infrastructure/global-network/">AWS global network</a>, whether it uses private addresses or public endpoints, and it is <a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/data-protection.html">encrypted at the physical layer</a> before it leaves AWS facilities. Redundant links and automated rerouting work around failures, but a fiber cut or link failure can still interrupt traffic while routing converges. <abbr title="Transmission Control Protocol">TCP</abbr> and retries absorb that for most applications; payment authorization, trading, voice, and live media often can't.</p>
+<p><a href="https://aws.amazon.com/vpc/features/vpc-multipath-resilience/">Multipath Resilience</a> closes that gap for private traffic between VPCs over cross-Region <abbr title="Virtual Private Cloud">VPC</abbr> peering, Transit Gateway inter-Region peering, and AWS Cloud WAN, without application changes: it copies each packet onto physically diverse backbone paths and delivers the first copy to arrive. <a href="https://docs.aws.amazon.com/vpc/latest/tgw/tgw-peering.html">Transit Gateway peering</a> routes <abbr title="Internet Protocol version 4">IPv4</abbr> and <abbr title="Internet Protocol version 6">IPv6</abbr> traffic, but the Multipath Resilience documentation doesn't say how it treats each address family, so treat <abbr title="Internet Protocol version 6">IPv6</abbr> coverage for dual-stack workloads as unconfirmed until AWS documents it. It applies only between two Regions that both support it, so check each Region of a pair against the <a href="https://docs.aws.amazon.com/vpc/latest/peering/enable-multipath-resilience-peering.html">supported Regions</a> before you plan peering connections or Cloud WAN edge locations around it. It's charged per GB sent, on top of inter-Region data transfer (<a href="https://aws.amazon.com/vpc/pricing/">Amazon <abbr title="Virtual Private Cloud">VPC</abbr></a>, <a href="https://aws.amazon.com/transit-gateway/pricing/">AWS Transit Gateway</a>, and <a href="https://aws.amazon.com/cloud-wan/pricing/">AWS Cloud WAN</a> pricing).</p>
+<p>The <a href="https://aws.amazon.com/vpc/features/vpc-multipath-resilience/sla/">99.999% daily uptime SLA</a> covers only the backbone between Regions, not anything inside a Region or the path from on premises. It counts only minutes in which a path carries a minimum packet volume and no single flow exceeds a per-flow rate ceiling, and it also sets a daily packet-delivery floor; the SLA page defines the thresholds. An idle standby path, or a minute that contains one high-rate flow such as a bulk replication stream, isn't measured even with Multipath Resilience on, so don't count standby or bulk traffic as covered by the commitment.</p>
+<p><strong><em>Key insight:</em></strong> <em>Multipath Resilience protects the backbone between Regions only, so scope it to the cross-Region paths whose packet loss the application can't absorb.</em></p>
 <h2 id="availability-zones">Availability Zones<a class="headerlink" href="#availability-zones" title="Permanent link">&para;</a></h2>
 <p>An Availability Zone is one or more discrete data centers within a Region, each with redundant power, networking, and connectivity. Availability Zones within a Region are connected by low-latency, high-throughput private fiber (typically sub-2ms round-trip), but are physically separated enough that a localized failure (power grid, flood, fire) affects only one Availability Zone.</p>
 <p>Every Region has at least three Availability Zones. This is the minimum needed for quorum-based systems and for maintaining availability during a single-<abbr title="Availability Zone">AZ</abbr> failure while still having capacity headroom.</p>
@@ -2421,6 +2448,12 @@
 <p>Documentation on Wavelength Zone networking, carrier gateways, and integration with parent Region VPCs.</p>
 <p><a href="https://docs.aws.amazon.com/wavelength/latest/developerguide/what-is-wavelength.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Wavelength</a></p>
 </li>
+<li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M11 17H4a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h12v2H4v12h7v-2l4 3-4 3zm8 4V7H8v6H6V7a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-2h2v2z"/></svg></span> <strong>Multipath Resilience</strong></p>
+<hr />
+<p>How packet replication works, supported connection types, and use cases.</p>
+<p><a href="https://aws.amazon.com/vpc/features/vpc-multipath-resilience/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Multipath Resilience</a></p>
+</li>
 </ul>
 </div>
 <hr />
@@ -2455,7 +2488,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 1, 2026 15:33:15 UTC">December 1, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 6, 2026 00:47:12 UTC">December 6, 2026</span>
   </span>
 
     

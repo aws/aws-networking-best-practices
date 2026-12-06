@@ -2851,6 +2851,10 @@
 <p>This approach gives you audit trails, peer review, rollback capability through version control, and the ability to test policy changes in a non-production network before applying to production. It also means your network topology is documented by definition, since the policy <em>is</em> the documentation.</p>
 <h4 id="enable-cloud-wan-flow-logs-from-day-one">Enable Cloud WAN Flow Logs from day one<a class="headerlink" href="#enable-cloud-wan-flow-logs-from-day-one" title="Permanent link">&para;</a></h4>
 <p>Enable <a href="https://docs.aws.amazon.com/network-manager/latest/cloudwan/cwan-flow-logs.html">Cloud WAN Flow Logs</a> when you deploy the core network to get a central view of traffic across segments and Regions. Creating the first flow log moves the core network into an updating state, so it's easier at deployment than on a live network. Each flow is logged where it enters and where it leaves the core network, so filter on <code>flow-direction</code> before summing bytes. Tunnel-less Connect and Transit Gateway route table attachments aren't logged; their flows appear on the underlying <abbr title="Virtual Private Cloud">VPC</abbr> attachment or peering.</p>
+<h4 id="scope-multipath-resilience-to-the-region-pairs-that-need-it">Scope Multipath Resilience to the Region pairs that need it<a class="headerlink" href="#scope-multipath-resilience-to-the-region-pairs-that-need-it" title="Permanent link">&para;</a></h4>
+<p>On Cloud WAN, <a href="../../foundation/regions-azs/#cross-region-traffic-on-the-aws-backbone">Multipath Resilience</a> works per Region pair: covering a pair replicates all traffic between the Core Network Edges in those two Regions, whatever the segment or application, and adds a per-GB charge on data sent between them, on top of data processing and inter-Region data transfer (<a href="https://aws.amazon.com/cloud-wan/pricing/">Cloud WAN pricing</a>). Cover a pair when its loss-sensitive traffic justifies paying for everything else between those Regions. When only a few workloads need it, leave the pair uncovered and use a <a href="#use-peering-for-specific-justified-connections-not-as-a-backbone">cross-Region <abbr title="Virtual Private Cloud">VPC</abbr> peering connection</a> with Multipath Resilience between their VPCs.</p>
+<p>Name the covered pairs explicitly. If you don't, coverage follows whichever of your edge locations are in supported Regions, so adding an edge location, or a Region gaining support, changes which traffic is replicated and charged without anyone deciding it. With explicit pairs, every change in coverage goes through a policy version you review. For the syntax, see <a href="https://docs.aws.amazon.com/network-manager/latest/cloudwan/enable-multipath-resilience-cloudwan.html">Enable multipath resilience in a core network policy</a>; the <a href="https://github.com/aws-samples/aws-cloud-wan-blueprints/blob/main/policy/1-core_network_version_configuration.md#multipath-resilience">AWS Cloud WAN blueprints</a> show it in a complete core network policy.</p>
+<p>Replication starts and ends at the Core Network Edges, and AWS documents it for <abbr title="Virtual Private Cloud">VPC</abbr>-to-<abbr title="Virtual Private Cloud">VPC</abbr> traffic between Regions. The path from on premises, over Site-to-Site <abbr title="Virtual Private Network">VPN</abbr>, Connect, or Direct Connect, is outside the <a href="https://aws.amazon.com/vpc/features/vpc-multipath-resilience/sla/">SLA</a>, so design it for <a href="../hybrid-multicloud/#design-resiliency-across-locations-and-devices">resilience on its own</a>.</p>
 <h3 id="when-to-use-aws-cloud-wan">When to use AWS Cloud WAN<a class="headerlink" href="#when-to-use-aws-cloud-wan" title="Permanent link">&para;</a></h3>
 <p>AWS Cloud WAN is a natural fit when building a new multi-account network in AWS. The network policy defines your entire topology declaratively, so you avoid the operational overhead of stitching together individual Transit Gateways and peering connections as you grow. This applies whether you're starting in one Region or many.</p>
 <p>For existing environments with Transit Gateways, consider moving to AWS Cloud WAN when:</p>
@@ -2870,6 +2874,10 @@
 <li>Decommission Transit Gateways as they become empty.</li>
 </ol>
 <p>This approach avoids a disruptive one-step migration and lets you validate the new network behavior with non-critical workloads first. There is no urgency to migrate from a working Transit Gateway setup. AWS Cloud WAN peers with existing Transit Gateways, so you can adopt it at your own pace.</p>
+<div class="admonition note">
+<p class="admonition-title">Multipath Resilience during the migration</p>
+<p>A Transit Gateway peering with Cloud WAN is in a single Region, and Multipath Resilience applies only to <a href="https://docs.aws.amazon.com/vpc/latest/tgw/enable-multipath-resilience-tgw.html">inter-Region peering attachments</a>, so that peering doesn't support it. AWS documents replication on Cloud WAN for <abbr title="Virtual Private Cloud">VPC</abbr>-to-<abbr title="Virtual Private Cloud">VPC</abbr> traffic between Regions and doesn't say whether flows that enter the core network through a peering get it. As a precaution, keep loss-sensitive flows on the Transit Gateway inter-Region peering with Multipath Resilience until the VPCs at both ends move to Cloud WAN in the same wave, and cover that Region pair in the core network policy before the wave starts.</p>
+</div>
 <h3 id="combining-aws-cloud-wan-with-other-networking-services">Combining AWS Cloud WAN with other Networking services<a class="headerlink" href="#combining-aws-cloud-wan-with-other-networking-services" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -2951,6 +2959,12 @@
 <hr />
 <p>How organizations use AWS Cloud WAN to simplify and scale their global networks.</p>
 <p><a href="https://aws.amazon.com/solutions/case-studies/browse-customer-success-stories/?ams%23interactive-card-vertical%23pattern-data-524264962.search=Cloud%20WAN"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Case studies</a></p>
+</li>
+<li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>Multipath Resilience for AWS Cloud WAN</strong></p>
+<hr />
+<p>The <code>multipath-resilience</code> block in the core network policy, edge sets, and how to view coverage per policy version.</p>
+<p><a href="https://docs.aws.amazon.com/network-manager/latest/cloudwan/enable-multipath-resilience-cloudwan.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Documentation</a></p>
 </li>
 </ul>
 </div>
@@ -3400,6 +3414,8 @@
 <p>Enable dual-stack on Transit Gateway attachments and propagate <abbr title="Internet Protocol version 6">IPv6</abbr> routes alongside <abbr title="Internet Protocol version 4">IPv4</abbr>. Retrofitting <abbr title="Internet Protocol version 6">IPv6</abbr> after attachments are in place requires revisiting every route table and policy rule: an <abbr title="Internet Protocol version 4">IPv4</abbr>-only steering rule won't match <abbr title="Internet Protocol version 6">IPv6</abbr> traffic, which then falls through to your catch-all and silently bypasses the inspection path.</p>
 <h4 id="enable-amazon-cloudwatch-metrics-and-transit-gateway-flow-logs">Enable Amazon CloudWatch metrics and Transit Gateway Flow Logs<a class="headerlink" href="#enable-amazon-cloudwatch-metrics-and-transit-gateway-flow-logs" title="Permanent link">&para;</a></h4>
 <p>Track <code>BytesIn</code>, <code>BytesOut</code>, <code>PacketDropCountBlackhole</code>, and <code>PacketDropCountNoRoute</code> in Amazon CloudWatch at minimum; blackhole and no-route drops usually point directly to a missing or incorrect route table entry. Add <code>PacketDropCountNoPolicy</code> if you use policy tables; it increments when traffic matches no policy rule, which almost always means a missing catch-all rule. Enable <a href="https://docs.aws.amazon.com/vpc/latest/tgw/tgw-flow-logs.html">Transit Gateway Flow Logs</a> on the Transit Gateway itself (not just per-<abbr title="Virtual Private Cloud">VPC</abbr> flow logs) to get a single, central view of traffic across every attachment, which is faster to query during an incident than stitching together logs from each <abbr title="Virtual Private Cloud">VPC</abbr>.</p>
+<h4 id="turn-on-multipath-resilience-on-inter-region-peering-only-when-its-traffic-justifies-it">Turn on Multipath Resilience on inter-Region peering only when its traffic justifies it<a class="headerlink" href="#turn-on-multipath-resilience-on-inter-region-peering-only-when-its-traffic-justifies-it" title="Permanent link">&para;</a></h4>
+<p><a href="../../foundation/regions-azs/#cross-region-traffic-on-the-aws-backbone">Multipath Resilience</a> on an inter-Region peering attachment replicates everything that crosses it, from every route table, and adds a per-GB charge on data sent over it, on top of data processing and inter-Region data transfer (<a href="https://aws.amazon.com/transit-gateway/pricing/">Transit Gateway pricing</a>). The <a href="https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-quotas.html">quota</a> on peering attachments between the same two transit gateways is fixed, so you can't separate critical and bulk traffic between the same pair. Bulk traffic on a covered attachment also affects the SLA: a minute in which any single flow exceeds the SLA's per-flow rate ceiling isn't measured for any traffic on that path. When the loss-sensitive traffic is a small share of the peering's volume, a <a href="#use-peering-for-specific-justified-connections-not-as-a-backbone">cross-Region <abbr title="Virtual Private Cloud">VPC</abbr> peering connection</a> with Multipath Resilience limits it to that <abbr title="Virtual Private Cloud">VPC</abbr> pair. Each side turns it on separately, and either side can turn it off, so have deployment automation check that the combined status is enabled, not only the requester's setting.</p>
 <h3 id="when-to-use-aws-transit-gateway">When to use AWS Transit Gateway<a class="headerlink" href="#when-to-use-aws-transit-gateway" title="Permanent link">&para;</a></h3>
 <p>Transit Gateway is a good fit for organizations that need regional hub-and-spoke connectivity across a moderate number of VPCs and accounts. It's straightforward to set up and integrates with <abbr title="Virtual Private Network">VPN</abbr> and Direct Connect for hybrid connectivity.</p>
 <p>Consider Transit Gateway when:</p>
@@ -3475,6 +3491,12 @@
 <hr />
 <p>Pricing covers attachment hours, data processing per GB, and inter-Region peering data transfer.</p>
 <p><a href="https://aws.amazon.com/transit-gateway/pricing/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Pricing</a></p>
+</li>
+<li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>Multipath Resilience for Transit Gateway peering</strong></p>
+<hr />
+<p>Per-side settings, states, and changes on existing inter-Region peering attachments.</p>
+<p><a href="https://docs.aws.amazon.com/vpc/latest/tgw/enable-multipath-resilience-tgw.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Documentation</a></p>
 </li>
 </ul>
 </div>
@@ -3702,7 +3724,13 @@
 <h3 id="vpc-peering-best-practices"><abbr title="Virtual Private Cloud">VPC</abbr> Peering Best Practices<a class="headerlink" href="#vpc-peering-best-practices" title="Permanent link">&para;</a></h3>
 <h4 id="use-peering-for-specific-justified-connections-not-as-a-backbone">Use peering for specific, justified connections, not as a backbone<a class="headerlink" href="#use-peering-for-specific-justified-connections-not-as-a-backbone" title="Permanent link">&para;</a></h4>
 <p>The non-transitive nature of <abbr title="Virtual Private Cloud">VPC</abbr> Peering means connection count grows quadratically. Connecting 10 VPCs in a full mesh requires 45 peering connections, each with its own route table entries in both VPCs. For anything beyond a handful of VPCs, Transit Gateway or Cloud WAN provides centralized management that scales linearly.</p>
-<p>Reach for peering when a specific pair of VPCs justifies a dedicated connection, typically for cost or latency reasons. Don't reach for it as the default way of connecting VPCs.</p>
+<p>Reach for peering when a specific pair of VPCs justifies a dedicated connection:</p>
+<ul>
+<li><strong>Cost.</strong> Peering has no data processing charge, so a high-volume pair, such as database replication, avoids paying it on Transit Gateway or Cloud WAN for its largest flows.</li>
+<li><strong>Latency.</strong> Traffic goes straight between the two VPCs, with no hop through a transit gateway or Core Network Edge.</li>
+<li><strong><a href="../../foundation/regions-azs/#cross-region-traffic-on-the-aws-backbone">Multipath Resilience</a> for one application pair.</strong> A cross-Region peering is the narrowest scope Multipath Resilience can have, so you avoid its per-GB charge (<a href="https://aws.amazon.com/vpc/pricing/">Amazon <abbr title="Virtual Private Cloud">VPC</abbr> pricing</a>) on everything else between the two Regions. Both sides must turn it on and add a route to the peer that is more specific than the hub route, for <abbr title="Internet Protocol version 4">IPv4</abbr> and <abbr title="Internet Protocol version 6">IPv6</abbr>; otherwise traffic stays on the unprotected hub path. The peering bypasses central inspection, so inspect inside the two VPCs.</li>
+</ul>
+<p>Don't reach for it as the default way of connecting VPCs.</p>
 <h4 id="document-every-peering-connection">Document every peering connection<a class="headerlink" href="#document-every-peering-connection" title="Permanent link">&para;</a></h4>
 <p>Maintain a clear record of why each peering exists, which teams own each side, and what traffic it carries. Peering connections accumulate silently over time, and without documentation they become hard to retire safely. A short justification per connection, reviewed annually, keeps the mesh honest.</p>
 <h4 id="restrict-routes-to-the-specific-cidr-ranges-needed">Restrict routes to the specific <abbr title="Classless Inter-Domain Routing">CIDR</abbr> ranges needed<a class="headerlink" href="#restrict-routes-to-the-specific-cidr-ranges-needed" title="Permanent link">&para;</a></h4>
@@ -3720,6 +3748,7 @@
 <li>You need the lowest possible latency between two specific VPCs, with no intermediate hop.</li>
 <li>You have a simple topology with a handful of VPCs that won't grow into a mesh.</li>
 <li>You're connecting a primary and disaster recovery <abbr title="Virtual Private Cloud">VPC</abbr> across Regions and don't want the operational overhead of Transit Gateway peering or AWS Cloud WAN for a single pair.</li>
+<li>One application pair needs <a href="../../foundation/regions-azs/#cross-region-traffic-on-the-aws-backbone">Multipath Resilience</a> across Regions, and turning it on for the Transit Gateway peering or the Cloud WAN Region pair would charge for all the other traffic between those Regions.</li>
 </ul>
 <p>Avoid building your connectivity strategy around <abbr title="Virtual Private Cloud">VPC</abbr> Peering if you expect to connect more than a few VPCs. The management overhead and lack of transitive routing make it impractical as a primary connectivity model, and most organizations that start with peering at scale end up migrating to Transit Gateway or AWS Cloud WAN.</p>
 <h3 id="combining-vpc-peering-with-other-networking-services">Combining <abbr title="Virtual Private Cloud">VPC</abbr> Peering with other Networking services<a class="headerlink" href="#combining-vpc-peering-with-other-networking-services" title="Permanent link">&para;</a></h3>
@@ -3762,6 +3791,12 @@
 <hr />
 <p>Complete documentation covering creating peering connections, route table updates, limitations, and security group referencing.</p>
 <p><a href="https://docs.aws.amazon.com/vpc/latest/peering/what-is-vpc-peering.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Documentation</a></p>
+</li>
+<li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>Multipath Resilience for <abbr title="Virtual Private Cloud">VPC</abbr> peering</strong></p>
+<hr />
+<p>Per-side settings, states, and cross-account acceptance on cross-Region <abbr title="Virtual Private Cloud">VPC</abbr> peering connections.</p>
+<p><a href="https://docs.aws.amazon.com/vpc/latest/peering/enable-multipath-resilience-peering.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Documentation</a></p>
 </li>
 <li>
 <p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6 2a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm0 2h7v5h5v11H6zm2 8v2h8v-2zm0 4v2h5v-2z"/></svg></span> <strong>Peering limitations</strong></p>
@@ -3819,7 +3854,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 4, 2026 23:42:18 UTC">December 4, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 6, 2026 00:47:12 UTC">December 6, 2026</span>
   </span>
 
     
