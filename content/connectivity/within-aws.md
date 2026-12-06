@@ -738,6 +738,14 @@ Apply the controls together:
 
 Participant accounts can request and delete their VPC attachments, but the Transit Gateway owner controls route-table associations. Use [Organizations SCP guardrails](../security/segmentation.md#use-scps-to-prevent-segmentation-bypass) to keep workload attachment changes inside the approved workflow, and restrict route-table and peering changes in the networking account to its deployment role.
 
+#### Attach inspection using a network function attachment
+
+Make a [network function attachment](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-nf-fw.html) the default for centralized inspection on Transit Gateway. It connects the transit gateway directly to an AWS Network Firewall firewall or to a Gateway Load Balancer endpoint service, and creates the endpoints, with appliance mode on, in the Availability Zones you select. Select every Availability Zone where the transit gateway has attachments to avoid cross-AZ inspection. Without an inspection VPC, there are no endpoint route tables where a missing route can send traffic around the firewall or break the return path.
+
+Check the [Network Firewall considerations](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tgw-firewall-considerations.html) and the [Gateway Load Balancer prerequisites](https://docs.aws.amazon.com/vpc/latest/tgw/manage-nf-attachment-gwlb.html#prereq-nf-attachment-gwlb) first: where the attachment isn't supported, keep the inspection VPC.
+
+To migrate, create the attachment and move the routes in a maintenance window, because in-flight flows lose their state on the new path. Delete the inspection VPC attachment last: routes still pointing at it go to the `blackhole` state and drop traffic.
+
 #### Deploy in a dedicated networking account and share via AWS RAM
 
 Own the Transit Gateway in a dedicated networking account and share it across your organization at the OU level rather than individual accounts. Sharing at the OU level scales automatically as new accounts are added to the OU, and centralizing ownership keeps route table changes in one place. Application accounts attach their own VPCs; the networking team controls the routing.

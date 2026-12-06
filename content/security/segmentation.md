@@ -175,7 +175,7 @@ Both provide routing-domain-based segmentation, but they differ in scope and man
 | **Scope** | Global (multi-Region, single policy) | Regional (per-TGW) |
 | **Management** | Declarative network policy | Manual route table configuration per TGW |
 | **Automation** | Tag-based attachment acceptance | Manual or custom automation |
-| **Service insertion** | Built-in policy construct | Manual routing through inspection VPCs |
+| **Service insertion** | Built-in policy construct (inspection VPCs in a network function group) | Static routes to a network function attachment (Network Firewall or GWLB), or to an inspection VPC |
 | **Traffic classification** | Destination-based within a segment | Destination-based, plus optional 5-tuple Policy-Based Routing (source and destination CIDR, port, protocol) |
 | **Cost** | Core network edge + attachment + data processing | TGW attachment + data processing |
 | **Best for** | Organizations with 10+ accounts, multi-Region, or needing centralized governance | Single-Region environments, during migration to Cloud WAN, or when segmentation must key off source, port, or protocol |

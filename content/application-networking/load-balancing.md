@@ -401,11 +401,11 @@ Choose GWLB only when you actually have third-party appliances to insert. For AW
 
     Deploy appliances across multiple Availability Zones behind the GWLB; target group health drives in-service status and Auto Scaling adjusts fleet size. Cross-zone load balancing and Transit Gateway/AWS Cloud WAN Appliance Mode handle east-west and AZ-imbalance scenarios.
 
-*   :material-hub-outline: **PrivateLink-based GWLB endpoints**
+*   :material-hub-outline: **Two ways to steer traffic into the fleet**
 
     ---
 
-    Consumer VPCs reach the inspection layer through one GWLB endpoint per Availability Zone — a PrivateLink construct that integrates with VPC route tables so any flow can be steered through inspection.
+    GWLB endpoints are PrivateLink constructs, one per Availability Zone, that VPC route tables point at. Place them in each workload VPC for distributed inspection, or in a central inspection VPC behind Transit Gateway or AWS Cloud WAN. On Transit Gateway, a network function attachment connects the endpoint service directly.
 
 </div>
 
@@ -462,6 +462,16 @@ GWLB endpoints are PrivateLink-based and deployed one per Availability Zone in t
 * **Deploy one GWLB endpoint per Availability Zone in every consuming VPC** (or in the inspection VPC for centralized designs). Routing must direct each Availability Zone's traffic to its local endpoint to avoid unnecessary cross-AZ hops.
 * **Plan routing carefully**. The route-table change that directs traffic through the GWLB endpoint is what makes inspection happen; an incomplete route-table update means some flows bypass inspection — a security gap that's easy to miss in an audit.
 
+#### Connect a centralized fleet to Transit Gateway with a network function attachment
+
+When the fleet serves a transit gateway, attach the GWLB endpoint service directly as a [network function attachment](https://docs.aws.amazon.com/vpc/latest/tgw/manage-nf-attachment-gwlb.html) instead of building an inspection VPC. Transit Gateway creates the GWLB endpoints in the Availability Zones you select and enables Appliance Mode; the GWLB, its target group, and the appliances don't change.
+
+* **Allow the transit gateway account on the endpoint service** with the `transit-gateway-attachment` permission type when the two sit in different accounts, and accept the connection if the service requires acceptance.
+* **Select every Availability Zone where the transit gateway has attachments**, as long as the endpoint service supports it too.
+* **Expect the endpoint charges on the transit gateway owner's bill**, alongside the attachment hours and data processing ([pricing](https://aws.amazon.com/transit-gateway/pricing/)).
+
+For the migration from an inspection VPC and where the attachment isn't supported, see [Attach inspection using a network function attachment](../connectivity/within-aws.md#attach-inspection-using-a-network-function-attachment).
+
 #### Plan for the encapsulation MTU and packet handling
 
 GWLB encapsulates IP traffic in `GENEVE` on port 6081, which adds 68 bytes to every packet. Two consequences need planning:
@@ -489,7 +499,7 @@ GWLB supports `ipv4` and `dualstack` IP-address types. Dual-stack mode lets clie
 
 ### Combining Gateway Load Balancer with other services
 
-* **Pair GWLB with [AWS Transit Gateway](https://docs.aws.amazon.com/vpc/latest/tgw/what-is-transit-gateway.html) (Appliance Mode enabled) or [AWS Cloud WAN](https://docs.aws.amazon.com/vpc/latest/cloudwan/what-is-cloudwan.html)** for centralized inspection of VPC-to-VPC, VPC-to-on-premises, or Internet egress traffic. The inspection VPC sits behind the TGW or Cloud WAN attachment; spoke VPCs route through TGW or Cloud WAN to reach it.
+* **Pair GWLB with [AWS Transit Gateway](https://docs.aws.amazon.com/vpc/latest/tgw/what-is-transit-gateway.html) or [AWS Cloud WAN](https://docs.aws.amazon.com/vpc/latest/cloudwan/what-is-cloudwan.html)** for centralized inspection of VPC-to-VPC, VPC-to-on-premises, or Internet egress traffic. On Transit Gateway, connect the endpoint service through a network function attachment and point spoke route tables at it with static routes. On Cloud WAN, and where the network function attachment isn't available, the inspection VPC sits behind a VPC attachment with Appliance Mode enabled.
 * **Front internet ingress with GWLB and a third-party firewall** for [inbound inspection](https://docs.aws.amazon.com/whitepapers/latest/building-scalable-secure-multi-vpc-network-infrastructure/inspecting-inbound-traffic-fa.html). Traffic from the internet gateway is directed through the GWLB endpoint to the appliances, which inspect the flow before it reaches the workload's NLB or ALB.
 * **Combine with NAT gateway in a centralized egress VPC** for inspection-then-NAT egress, where the appliance sees traffic with the original VPC source IP and NAT happens after inspection.
 
@@ -504,6 +514,14 @@ GWLB supports `ipv4` and `dualstack` IP-address types. Dual-stack mode lets clie
     Complete service documentation including target groups, flow stickiness, idle timeout, `GENEVE` encapsulation, MTU handling, GWLB endpoints, and pricing.
 
     [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/elasticloadbalancing/latest/gateway/introduction.html)
+
+*   :material-file-document: **Transit Gateway network function attachments**
+
+    ---
+
+    Connecting a GWLB endpoint service to a transit gateway: prerequisites, Availability Zone selection, cross-account permissions, and acceptance.
+
+    [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/vpc/latest/tgw/manage-nf-attachment-gwlb.html)
 
 </div>
 
@@ -524,7 +542,7 @@ Organizations building load balancing on a clean slate can start with the patter
 2. **NLB for L4 workloads with deliberate cross-zone choices**. Cross-zone load balancing off when client distribution is uniform and zonal isolation matters; on when client distribution is uneven or every target should receive equal traffic. Security groups attached at NLB creation. Client IP preservation chosen with the security-group implications in mind. Elastic IPs for any public NLB that clients allow-list.
 3. **Auto Scaling, Amazon ECS, and Amazon EKS as the source of truth for targets**. Let the workload's lifecycle drive target group membership; don't manage targets manually. EKS users get ALBs and NLBs through the AWS Load Balancer Controller (Ingress, Service of type `LoadBalancer`, or Gateway API resources, all in one controller).
 4. **Application-aware health checks from day one**. Probe a path that exercises the target's real dependencies; tune interval and threshold to the workload's recovery shape. A misconfigured health check is one of the most common causes of avoidable production incidents.
-5. **GWLB only when there's a third-party appliance to insert**. For AWS-native L4 inspection, AWS Network Firewall is the managed alternative. When GWLB is the right call, deploy multi-AZ from day one, enable Transit Gateway or AWS Cloud WAN Appliance Mode for east-west inspection, and tune timeouts so the GWLB, the appliance, and the client agree.
+5. **GWLB only when there's a third-party appliance to insert**. For AWS-native L4 inspection, AWS Network Firewall is the managed alternative. When GWLB is the right call, deploy multi-AZ from day one and tune timeouts so the GWLB, the appliance, and the client agree. Connect it to Transit Gateway through a network function attachment; on AWS Cloud WAN, use an inspection VPC with Appliance Mode enabled.
 6. **IPv6 first-class on ALB and NLB** for new VPCs. Dual-stack listeners by default; IPv6-only when the client population is fully IPv6-capable.
 7. **Production defaults set from creation**: deletion protection on, access logs to S3, zonal shift through ARC enabled (with `zonal autoshift` and a practice-run configuration where the application can run cleanly with one fewer Availability Zone).
 
@@ -534,6 +552,6 @@ Organizations running existing load balancers have working patterns that don't n
 
 1. **Existing ALBs** keep their role. Adopt CloudFront VPC Origins on new VPC-hosted L7 workloads; add AWS WAF (centrally managed through Firewall Manager) where it isn't already attached; turn on Automatic Target Weights for workloads that have shown gray-failure incidents; enable zonal shift through ARC.
 2. **Existing NLBs without security groups** can stay running, with target-side security groups still doing the access control. New NLBs and recreated NLBs should be created with security groups attached. Enable zonal shift through ARC on production NLBs.
-3. **Existing GWLB deployments** continue to work. Re-validate that Transit Gateway or AWS Cloud WAN Appliance Mode is enabled for east-west inspection paths, that timeouts are aligned across the GWLB, the appliances, and the workloads, that the appliance MTU is at least 8568 bytes, and that GWLB endpoints are deployed per Availability Zone in every consuming VPC. For TCP inspection fleets, evaluate enabling TCP Reset for target failure, deregistration, and idle-timeout expiry — all three settings are off by default, so existing deployments retain the previous behavior until you opt in.
+3. **Existing GWLB deployments** continue to work. Re-validate that Transit Gateway or AWS Cloud WAN Appliance Mode is enabled for east-west inspection paths, that timeouts are aligned across the GWLB, the appliances, and the workloads, that the appliance MTU is at least 8568 bytes, and that GWLB endpoints are deployed per Availability Zone in every consuming VPC. For TCP inspection fleets, evaluate enabling TCP Reset for target failure, deregistration, and idle-timeout expiry — all three settings are off by default, so existing deployments retain the previous behavior until you opt in. Where the fleet sits behind Transit Gateway, plan the move from an inspection VPC to a network function attachment: it removes the endpoint subnets, their route tables, and the VPC attachment from what you operate, and Appliance Mode stops being a setting someone can miss. The GWLB and the appliances aren't touched and only Transit Gateway routes change, but in-flight flows lose their state on the new path, so schedule the switch in a maintenance window.
 4. **Classic Load Balancer** is a legacy choice. Plan migration to ALB (for HTTP/HTTPS) or NLB (for L4) opportunistically; CLB is supported but does not receive new features and should not be the target for new workloads.
 5. **IPv6 adoption on existing load balancers** is a per-listener decision. ALBs and NLBs can be moved to dual-stack on a new listener without disrupting the existing IPv4 listener; plan the rollout per workload.
