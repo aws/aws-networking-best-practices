@@ -10,7 +10,7 @@ Use the [most recent set of AWS Architecture Icons](https://aws.amazon.com/archi
 
 ### Format and tooling
 
-Provide architecture diagrams in PNG file format with a light neutral background, such as white. Leave a border of 8px around all elements. Each diagram needs to be accompanied by the source in [draw.io](https://www.drawio.com/) format to allow future modifications.
+Provide architecture diagrams in PNG file format with a transparent background, so they work in both light and dark mode (see [Light and dark mode compatibility](#light-and-dark-mode-compatibility)). Leave a border of 8px around all elements. Each diagram needs to be accompanied by the source in [draw.io](https://www.drawio.com/) format to allow future modifications.
 
 #### File Organization
 
@@ -52,7 +52,7 @@ Example image caption - [Drawio Source](../assets/community/Example.drawio)
 
 ### Accessibility
 
-Create architecture diagrams with accessibility in mind. Text (or lines) and the background should have a contrast ratio of [at least 4.5:1](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html). Generally, white or black on a strongly contrasting background is the best choice.
+Create architecture diagrams with accessibility in mind. Text (or lines) and the background should have a contrast ratio of [at least 4.5:1](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html). Diagrams use a transparent background, so follow the text color rule in [Light and dark mode compatibility](#light-and-dark-mode-compatibility). The examples below show contrast ratios against a white background.
 
 #### Accessibility Examples
 
@@ -78,13 +78,13 @@ Create architecture diagrams with accessibility in mind. Text (or lines) and the
 
 Use the following guidance to align your diagram's style with AWS' visual style and language. Does your diagram check off all these element guidelines?
 
-* **Background Color**: Use white (#FFFFFF) as the background color. Do not leave the background transparent.
+* **Background Color**: Leave the background transparent. Do not add a white or colored background, because the site renders diagrams on both light and dark color schemes.
 
 * **Lines and arrows**: Lines should have a minimum thickness/width of 1 pt. Use solid lines for primary connections and containers. Secondary connections and containers can be represented as Dashed lines. For arrow pointer styles use open arrow pointers over closed ones.
 
 * **Colors**: Do not modify the colors provided by official icon libraries - use as is because they contain semantic meaning (e.g., certain colors represent a service category). If you need to add additional colors to your diagram, make sure the color values are included within the [AWS Brand color palette](https://design.amazon.com/styleguide/9188F3F120Af/aws/visual-identity/color/).
 
-* **Typography (fonts)**: Use the weight Regular in most cases. Bold can be used to provide extra emphasis if needed. Do not use Thin or Light (they fail accessibility standards below most diagram-needed font sizes). The minimum font size should be 12px. Use the color #16191F or #000000 for most icon/illustration labels. In diagrams *italics* is preferred over ^^underlines^^. (In a diagram with arrows/lines, underlines can add unnecessary visual noise).
+* **Typography (fonts)**: Use the weight Regular in most cases. Bold can be used to provide extra emphasis if needed. Do not use Thin or Light (they fail accessibility standards below most diagram-needed font sizes). The minimum font size should be 12px. Use the color #7E7E7E for icon/illustration labels and any other text that sits directly on the transparent background. In diagrams *italics* is preferred over ^^underlines^^. (In a diagram with arrows/lines, underlines can add unnecessary visual noise).
 
 * **Labels and text**: Center align the label with the icon and place it under the icon. Do not embed explanatory text into images - it neither accessible nor localizable. Use only short labels for each illustrative object or icon. If you'd like to highlight specific parts of the diagram with explanatory text, use callouts. This is better for accessibility, localization, and regional compliance.
 
@@ -139,7 +139,7 @@ Consider carefully before using them for:
 Before submitting diagrams:
 
 * [ ] Uses latest AWS Architecture Icons
-* [ ] PNG format with white background
+* [ ] PNG format with transparent background
 * [ ] Includes matching .drawio source file
 * [ ] Text contrast ratio ≥ 4.5:1
 * [ ] Font size ≥ 12px
