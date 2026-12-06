@@ -134,6 +134,10 @@ AWS Cloud WAN supports dual-stack routing. Configure IPv6 alongside IPv4 in your
 
 The AWS Cloud WAN console provides policy versioning and change sets, which is a good starting point. For production networks, go further: store the network policy document in a Git repository, use pull requests for proposed changes, and run validation before applying. AWS Cloud WAN will build the global network once changes are approved and applied, so the review process is your control gate.
 
+Check what the change does to routing before it is deployed. Create the policy version, read its change set (the Regions, segments, and attachment associations it changes), and run [Policy Dry Run](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-policy-dry-run.html) to see which routes are added, removed, or updated in every segment and edge location. Stop for review on removed routes, blackhole routes, overlapping routes, and routes whose outcome Dry Run can't predict. AWS CloudFormation and Terraform create and execute a policy version in one step with no preview, so run these checks through the API in your pipeline. Let the pipeline execute the version it checked, after confirming the preview is still current. Allow one policy change in flight at a time.
+
+Some routing changes don't go through a policy version: attachments that are created or deleted, routes that attachments start or stop advertising, and routing-policy label changes on attachments. No change set or Dry Run shows these, so control them through attachment acceptance and IAM, and check their effect with `get-network-routes`. Dry Run also has [limitations](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-policy-dry-run.html#cloudwan-policy-dry-run-limitations), and some configurations can't be previewed at all.
+
 This approach gives you audit trails, peer review, rollback capability through version control, and the ability to test policy changes in a non-production network before applying to production. It also means your network topology is documented by definition, since the policy *is* the documentation.
 
 #### Enable Cloud WAN Flow Logs from day one
