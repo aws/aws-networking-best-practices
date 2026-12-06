@@ -3,7 +3,7 @@
 !!! info "Prerequisites"
     This section assumes familiarity with [Amazon VPC](../foundation/vpc.md), [Subnets](../foundation/subnets.md), the connectivity patterns in the [Within AWS](../connectivity/within-aws.md) page (especially Amazon VPC Lattice), and the [Load Balancing](load-balancing.md) page. Service-to-service communication builds on those primitives.
 
-Service-to-service communication in AWS spans five architectural concerns: discovery (how consumers find providers via Route 53 private hosted zones or Amazon VPC Lattice DNS), authentication (IAM-based SigV4 signing with VPC Lattice auth policies, or mutual TLS on ALB), cross-VPC reach (VPC Lattice service networks shared via RAM without CIDR coordination, or PrivateLink endpoint services for TCP), traffic management (VPC Lattice weighted routing shifts traffic between target groups in seconds, not DNS TTL minutes), and observability (VPC Lattice access logs with caller identity and auth decisions on every request). The interesting questions are rarely "ALB or NLB?" — they're "how do consumers find providers?", "how do services authenticate each other?", and "how do I deploy a new version safely?"
+Service-to-service communication in AWS spans five architectural concerns: **discovery** (how consumers find providers via Route 53 private hosted zones or Amazon VPC Lattice DNS), **authentication** (IAM-based SigV4 signing with VPC Lattice auth policies, or mutual TLS on ALB and NLB), **cross-VPC reach** (VPC Lattice service networks shared via RAM without CIDR coordination, or PrivateLink endpoint services for TCP), **traffic management** (VPC Lattice weighted routing shifts traffic between target groups in seconds, not DNS TTL minutes), and **observability** (VPC Lattice access logs with caller identity and auth decisions on every request). The interesting questions are rarely "ALB or NLB?" — they're "how do consumers find providers?", "how do services authenticate each other?", and "how do I deploy a new version safely?"
 
 This page is **patterns-first**. Each pattern below has multiple AWS-supported options; the right choice depends on the rest of the architecture. The framing question to keep in mind across the page: **how much of the networking layer do you want to manage yourself?**
 
@@ -112,10 +112,10 @@ A service answering a request needs to know two things: who's calling, and wheth
 | --- | --- | --- |
 | **Amazon VPC Lattice auth policies + AWS SigV4 / SigV4A** | The IAM identity of the caller (an EC2 instance profile, an Amazon ECS task role, an Amazon EKS pod IAM role, a Lambda execution role). Each consumer signs requests with its own role; Amazon VPC Lattice evaluates the request against the service's auth policy and either allows or denies it, with the caller's identity recorded in access logs. | An IAM-based policy on each Amazon VPC Lattice service. The signing happens in the AWS SDK on the consumer side; no shared secrets to rotate. |
 | **Security groups + private connectivity (network-based authentication)** | Which network source can reach the service (typically a security group identifier or a CIDR). Necessary for TCP services that can't sign requests, and the right answer when the consumer is a legacy workload that only knows IP-based access. | The security group rules at every consumer/provider pair. Security groups answer "what can call you", not "who". Different applications running with the same security group identifier are indistinguishable. |
-| **Mutual TLS (mTLS)** | A client X.509 certificate presented during the TLS handshake. Available on Application Load Balancer (the ALB terminates TLS and validates the client cert in `passthrough` or `verify` mode) and on Amazon VPC Lattice TLS passthrough listeners (Amazon VPC Lattice routes the encrypted flow on SNI without terminating TLS, and the application or load balancer behind it terminates mTLS). The Amazon VPC Lattice TLS passthrough path keeps end-to-end encryption intact at the cost of restricting auth policies to anonymous principals on that listener. | The client-cert lifecycle (issuance, rotation, revocation). Real operational overhead at scale, but the right call for B2B integrations, IoT, and workloads where mTLS is a contract or compliance requirement. |
+| **Mutual TLS (mTLS)** | A client X.509 certificate presented during the TLS handshake. ALB either forwards the certificate chain to targets (`passthrough`) or validates it against a trust store (`verify`). NLB TLS listeners support `verify` only, plus identity filters on subject CN or OU, or SAN DNS name or URI (such as a SPIFFE ID). Targets get no certificate data, so the filters are the identity control. Amazon VPC Lattice TLS passthrough routes on SNI and leaves mTLS to the backend. That keeps encryption end to end, but limits the listener's auth policies to anonymous principals. | The client-cert lifecycle (issuance, rotation, revocation). Real operational overhead at scale, but the right call for B2B integrations, IoT, and workloads where mTLS is a contract or compliance requirement. |
 | **Shared API keys, bearer tokens, HTTP basic auth** | A static secret in a header. Concentrates trust on one rotated-by-hand secret. | Manual rotation, distribution, and revocation. Avoid for service-to-service in any environment where IAM-signed requests are an option. |
 
-The four options layer cleanly: a security group still controls *what can reach you*, an Amazon VPC Lattice auth policy controls *what IAM identity is allowed to invoke you*, and mTLS (on ALB or through Amazon VPC Lattice TLS passthrough) controls *what client certificate is presented*. They don't replace each other: the question is which combination matches the workload.
+The four options layer cleanly: a security group still controls *what can reach you*, an Amazon VPC Lattice auth policy controls *what IAM identity is allowed to invoke you*, and mTLS (on ALB, on NLB, or through Amazon VPC Lattice TLS passthrough) controls *what client certificate is presented*. They don't replace each other: the question is which combination matches the workload.
 
 #### Authentication and authorization best practices
 
@@ -162,6 +162,14 @@ The four options layer cleanly: a security group still controls *what can reach 
     Client X.509 certificate authentication on the ALB, with `passthrough` and `verify` modes.
 
     [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/mutual-authentication.html)
+
+*   :material-file-document: **Network Load Balancer mutual TLS**
+
+    ---
+
+    Client X.509 certificate authentication on NLB TLS listeners in `verify` mode, with trust stores, revocation lists, and client certificate identity filters.
+
+    [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/mutual-authentication.html)
 
 *   :material-file-document: **Amazon VPC Lattice TLS passthrough listeners**
 

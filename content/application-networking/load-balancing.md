@@ -18,7 +18,12 @@ Application Load Balancer (ALB) and Network Load Balancer (NLB) distribute appli
 
 ## Application Load Balancer (ALB)
 
-[Application Load Balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html) operates at L7. It terminates TLS, decodes HTTP/HTTPS and gRPC, and routes each request based on the request itself: host header, path, HTTP method, query string, source IP, and other request attributes. Targets register in target groups and can be EC2 instances, IP addresses, or AWS Lambda functions. ALB sits in the workload VPC, scales horizontally with no operational management, and integrates natively with [AWS WAF](https://docs.aws.amazon.com/waf/latest/developerguide/waf-chapter.html), Amazon CloudFront, AWS Global Accelerator, AWS Certificate Manager, Auto Scaling, and the container services (Amazon ECS, Amazon EKS).
+[Application Load Balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html) is the L7 load balancer for HTTP, HTTPS, and gRPC. It terminates TLS, reads each request, and routes it on what the request contains.
+
+* **Routing:** host header, path, HTTP method, query string, source IP, and other request attributes.
+* **Targets:** EC2 instances, IP addresses, or AWS Lambda functions, registered in target groups.
+* **Operations:** runs in the workload VPC and scales horizontally with no operational management.
+* **Integrations:** [AWS WAF](https://docs.aws.amazon.com/waf/latest/developerguide/waf-chapter.html), Amazon CloudFront, AWS Global Accelerator, AWS Certificate Manager, Auto Scaling, Amazon ECS, and Amazon EKS.
 
 ### Key capabilities
 
@@ -163,7 +168,7 @@ ALB is the default load balancer for any workload that speaks HTTP, HTTPS, or gR
 * The application is HTTP/HTTPS-based: web applications, REST APIs, microservices.
 * You need content-based routing (host header, path, method) to fan a single internet entry point out to multiple backend services.
 * You want managed TLS termination with ACM certificates and integrated AWS WAF.
-* You need mutual TLS authentication or mTLS-protected internal APIs.
+* You need mutual TLS authentication for HTTP or HTTPS workloads, including when the targets need the client certificate details.
 * You want built-in user authentication through Amazon Cognito or any OIDC-compliant identity provider.
 * Your targets are heterogeneous (EC2, containers, Lambda, on-premises through IP targets).
 * You want gray-failure mitigation through Automatic Target Weights, or strict per-target concurrency through Target Optimizer.
@@ -195,7 +200,13 @@ ALB is not the right choice when the workload is non-HTTP (use NLB), needs ultra
 
 ## Network Load Balancer (NLB)
 
-[Network Load Balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html) operates at L4. It supports TCP, UDP, TLS, QUIC, and the combined TCP_UDP and TCP_QUIC variants without HTTP-aware decoding. By default, instance-type targets always preserve the client source IP, and IP-type targets preserve it for UDP/TCP_UDP/QUIC/TCP_QUIC protocols (and not for plain TCP/TLS, which preserve client IP only when explicitly enabled). NLB supports TLS termination, is built for ultra-low latency and very high throughput, and exposes a static IP per Availability Zone (with optional Elastic IPs for stable public addresses) so that clients can allow-list specific addresses. Targets register in target groups as instances, IP addresses, or as Application Load Balancers, depending on how the workload is deployed.
+[Network Load Balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html) is the L4 load balancer. It forwards connections without decoding HTTP, and is built for ultra-low latency and very high throughput.
+
+* **Protocols:** TCP, UDP, TLS, QUIC, and the combined TCP_UDP and TCP_QUIC listeners.
+* **TLS:** terminates TLS, and can authenticate clients with mutual TLS in verify mode.
+* **Client source IP:** preserved by default for instance targets, and for IP targets on UDP, TCP_UDP, QUIC, and TCP_QUIC. IP targets on TCP and TLS preserve it only when you turn it on.
+* **Addressing:** a static IP per Availability Zone, with optional Elastic IPs for public NLBs, so clients can allow-list the load balancer.
+* **Targets:** instances, IP addresses, or an Application Load Balancer, registered in target groups.
 
 ### Key capabilities
 
@@ -219,11 +230,11 @@ ALB is not the right choice when the workload is non-HTTP (use NLB), needs ultra
 
     Each NLB has a stable IP per enabled Availability Zone (with optional Elastic IPs for public NLBs), suitable for clients that need to allow-list specific addresses and for DNS records that point at a fixed L4 endpoint.
 
-*   :material-shield-key-outline: **TLS termination at L4**
+*   :material-shield-key-outline: **TLS termination and mutual TLS at L4**
 
     ---
 
-    Terminate TLS on the NLB using ACM certificates when the workload needs TLS but the protocol above TLS is not HTTP, or when the targets cannot terminate TLS themselves.
+    Terminate TLS on the NLB using ACM certificates when the workload needs TLS but the protocol above TLS is not HTTP, or when the targets cannot terminate TLS themselves. Authenticate clients by X.509 certificate with mutual TLS in verify mode, using a trust store, revocation lists, and per-listener client certificate identity filters.
 
 *   :material-shield-account: **Security groups on the NLB itself**
 
@@ -309,7 +320,7 @@ NLB supports security groups attached directly to the load balancer, which lets 
 * **Allow health-check traffic in the NLB's outbound rules**. Health-check connections originate from the NLB and follow its outbound rules to reach the targets. If the outbound rules don't permit traffic to the target on the health-check port, every target appears unhealthy.
 * **Decide whether PrivateLink consumers should face the same access policy as direct clients**. By default, PrivateLink-originated traffic bypasses the NLB's inbound security group rules; turn on the option to enforce inbound rules on PrivateLink traffic if you want consumers reaching the NLB through an interface VPC endpoint to be filtered by the same security group as direct clients.
 
-#### Use TLS termination on NLB only when L4 TLS is the requirement
+#### Use TLS and mutual TLS on NLB only when L4 TLS is the requirement
 
 NLB supports TLS listeners that terminate TLS at the load balancer using ACM certificates. Use it when:
 
@@ -317,6 +328,15 @@ NLB supports TLS listeners that terminate TLS at the load balancer using ACM cer
 * Targets cannot terminate TLS themselves and you need a managed certificate workflow.
 
 When the workload is HTTPS, terminate at ALB instead. ALB's HTTP-aware termination is operationally simpler, supports content-based routing on the decrypted request, and integrates with AWS WAF — none of which are available on NLB.
+
+When clients authenticate by certificate, TLS listeners support [mutual TLS](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/mutual-authentication.html) in verify mode: the NLB validates each client certificate against a trust store before traffic reaches the targets. The targets receive no certificate data, so the listener is the whole identity control.
+
+* **Add identity filters; don't rely on the CA alone**. A trust store alone admits every certificate its CA issued. [Client certificate identity filters](https://docs.aws.amazon.com/elasticloadbalancing/latest/APIReference/API_ClientCertificateIdentityFilter.html) on subject CN or OU, or SAN DNS name or URI (such as a SPIFFE ID prefix), admit only the identities each listener serves and reject everything else.
+* **Make re-adding the CRL part of revocation**. The NLB reads a certificate revocation list only when it's added to the trust store, so a revoked certificate stays valid until the updated list is added again.
+* **Share one trust store, keep filters per listener**. Share the trust store from a central account through AWS Resource Access Manager (AWS RAM); listeners on it can still admit different identities. Filter on shared prefixes (an OU, a SPIFFE trust domain), not one filter per client.
+* **Plan for full handshakes**. Verify mode doesn't support session resumption, so give reconnecting fleets backoff with jitter, and alarm on the [mutual TLS handshake-error and certificate-expiry metrics](https://aws.amazon.com/blogs/networking-and-content-delivery/introducing-mtls-for-network-load-balancer/).
+
+***Key insight:*** *On NLB, trusting the CA isn't the access policy; the listener's identity filters are.*
 
 #### Use NLB's L4 features where they replace application code
 
@@ -332,7 +352,7 @@ Several L4-level features on NLB cover concerns that would otherwise need extra 
 | Setting | Default | Recommendation |
 | --- | --- | --- |
 | Deletion protection | Off | **On** for production. Cost is zero; protection against accidental deletion is real. |
-| Access logs to S3 | Off | **On** for workloads that need flow-level forensics. NLB charges nothing extra; only S3 storage cost applies. |
+| Access logs to S3 | Off | **On** for every NLB with a TLS listener. NLB creates access logs only for TLS listeners, so they don't cover plain TCP or UDP flows (use VPC Flow Logs for those). With mutual TLS, each entry records the verification status, the failure reason, and the leaf client certificate's subject, validity, and serial number, which is how you troubleshoot rejected clients. NLB charges nothing extra; only S3 storage cost applies. |
 | Cross-zone load balancing | Off | Leave **off** as the default for the latency and cross-zone-cost reasons above. Override per target group if a specific workload needs it. |
 | Zonal shift | Off | **On** for production NLBs, with `zonal autoshift` and a practice-run configuration where the application can be validated to run with one fewer Availability Zone. |
 | Secondary IP addresses per subnet | 0 | Increase only when port allocation errors prevent target additions at very high scale. The setting cannot be reduced once raised. |
@@ -344,11 +364,12 @@ NLB is the right load balancer when:
 * The workload is L4 — TCP, UDP, TLS that isn't HTTPS, or QUIC.
 * You need ultra-low-latency forwarding without HTTP-aware processing.
 * The application authenticates clients by source IP end-to-end and needs client IP preservation.
+* Clients authenticate by X.509 certificate over a TLS protocol that isn't HTTP (IoT device fleets on MQTT over TLS, B2B integrations, custom binary protocols), and the backend shouldn't carry certificate logic.
 * You need a static IP per Availability Zone (or Elastic IPs for stable public addresses) so that clients can allow-list the load balancer.
 * The protocol must traverse the load balancer transparently — gaming, voice, video, real-time financial trading, custom binary protocols, or HTTP/3 / QUIC workloads.
 * You need to expose a service through AWS PrivateLink, where NLB is the supported load balancer in front of an [interface VPC endpoint service](https://docs.aws.amazon.com/vpc/latest/privatelink/configure-endpoint-service.html).
 
-NLB is not the right choice for HTTP/HTTPS workloads that need request-level routing or AWS WAF integration (use ALB), or for transparent inspection appliance insertion (use GWLB).
+NLB is not the right choice for HTTP/HTTPS workloads that need request-level routing or AWS WAF integration (use ALB), for mTLS where the targets need the client certificate details (use ALB, or terminate mTLS on the targets behind a TCP listener), or for transparent inspection appliance insertion (use GWLB).
 
 ### Combining Network Load Balancer with other services
 
@@ -375,7 +396,11 @@ NLB is not the right choice for HTTP/HTTPS workloads that need request-level rou
 
 ## Gateway Load Balancer (GWLB)
 
-[Gateway Load Balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/gateway/introduction.html) is structurally different from ALB and NLB. It is not for distributing application traffic to targets. It is for **transparent insertion of a fleet of third-party network appliances** (firewalls, intrusion detection and prevention systems, deep packet inspection) into the data path of traffic that's already flowing somewhere else. The appliances sit behind the GWLB; consumer VPCs attach through [GWLB endpoints](https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-load-balancer-endpoints.html) (a PrivateLink-based construct); the load balancer encapsulates traffic so that the appliances receive the original packets transparently along with the metadata needed for return-path stickiness. The original source and destination are preserved, the appliances see the traffic without being addressed directly, and the consumer VPC's routing tables direct traffic through the GWLB endpoint to make this happen.
+[Gateway Load Balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/gateway/introduction.html) doesn't distribute application traffic to targets the way ALB and NLB do. It inserts a fleet of third-party network appliances (firewalls, intrusion detection and prevention systems, deep packet inspection) transparently into the path of traffic that's already flowing somewhere else.
+
+* **Placement:** the appliances sit behind the GWLB, and consumer VPCs reach it through [GWLB endpoints](https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-load-balancer-endpoints.html), a PrivateLink-based construct.
+* **Steering:** route tables in the consumer VPC send traffic to the GWLB endpoint, so the appliances are never addressed directly.
+* **Transparency:** the GWLB encapsulates traffic with GENEVE, so the appliances receive the original packets, with source and destination preserved, plus the metadata needed for return-path stickiness.
 
 Choose GWLB only when you actually have third-party appliances to insert. For AWS-native L4 firewall inspection, [AWS Network Firewall](https://docs.aws.amazon.com/network-firewall/latest/developerguide/what-is-aws-network-firewall.html) is the managed alternative that doesn't require GWLB.
 
