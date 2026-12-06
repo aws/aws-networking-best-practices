@@ -140,6 +140,14 @@ This approach gives you audit trails, peer review, rollback capability through v
 
 Enable [Cloud WAN Flow Logs](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cwan-flow-logs.html) when you deploy the core network to get a central view of traffic across segments and Regions. Creating the first flow log moves the core network into an updating state, so it's easier at deployment than on a live network. Each flow is logged where it enters and where it leaves the core network, so filter on `flow-direction` before summing bytes. Tunnel-less Connect and Transit Gateway route table attachments aren't logged; their flows appear on the underlying VPC attachment or peering.
 
+#### Scope Multipath Resilience to the Region pairs that need it
+
+On Cloud WAN, [Multipath Resilience](../foundation/regions-azs.md#cross-region-traffic-on-the-aws-backbone) works per Region pair: covering a pair replicates all traffic between the Core Network Edges in those two Regions, whatever the segment or application, and adds a per-GB charge on data sent between them, on top of data processing and inter-Region data transfer ([Cloud WAN pricing](https://aws.amazon.com/cloud-wan/pricing/)). Cover a pair when its loss-sensitive traffic justifies paying for everything else between those Regions. When only a few workloads need it, leave the pair uncovered and use a [cross-Region VPC peering connection](#use-peering-for-specific-justified-connections-not-as-a-backbone) with Multipath Resilience between their VPCs.
+
+Name the covered pairs explicitly. If you don't, coverage follows whichever of your edge locations are in supported Regions, so adding an edge location, or a Region gaining support, changes which traffic is replicated and charged without anyone deciding it. With explicit pairs, every change in coverage goes through a policy version you review. For the syntax, see [Enable multipath resilience in a core network policy](https://docs.aws.amazon.com/network-manager/latest/cloudwan/enable-multipath-resilience-cloudwan.html); the [AWS Cloud WAN blueprints](https://github.com/aws-samples/aws-cloud-wan-blueprints/blob/main/policy/1-core_network_version_configuration.md#multipath-resilience) show it in a complete core network policy.
+
+Replication starts and ends at the Core Network Edges, and AWS documents it for VPC-to-VPC traffic between Regions. The path from on premises, over Site-to-Site VPN, Connect, or Direct Connect, is outside the [SLA](https://aws.amazon.com/vpc/features/vpc-multipath-resilience/sla/), so design it for [resilience on its own](hybrid-multicloud.md#design-resiliency-across-locations-and-devices).
+
 ### When to use AWS Cloud WAN
 
 AWS Cloud WAN is a natural fit when building a new multi-account network in AWS. The network policy defines your entire topology declaratively, so you avoid the operational overhead of stitching together individual Transit Gateways and peering connections as you grow. This applies whether you're starting in one Region or many.
@@ -162,6 +170,10 @@ AWS Cloud WAN integrates directly with existing Transit Gateway deployments thro
 5. Decommission Transit Gateways as they become empty.
 
 This approach avoids a disruptive one-step migration and lets you validate the new network behavior with non-critical workloads first. There is no urgency to migrate from a working Transit Gateway setup. AWS Cloud WAN peers with existing Transit Gateways, so you can adopt it at your own pace.
+
+!!! note "Multipath Resilience during the migration"
+
+    A Transit Gateway peering with Cloud WAN is in a single Region, and Multipath Resilience applies only to [inter-Region peering attachments](https://docs.aws.amazon.com/vpc/latest/tgw/enable-multipath-resilience-tgw.html), so that peering doesn't support it. AWS documents replication on Cloud WAN for VPC-to-VPC traffic between Regions and doesn't say whether flows that enter the core network through a peering get it. As a precaution, keep loss-sensitive flows on the Transit Gateway inter-Region peering with Multipath Resilience until the VPCs at both ends move to Cloud WAN in the same wave, and cover that Region pair in the core network policy before the wave starts.
 
 ### Combining AWS Cloud WAN with other Networking services
 
@@ -227,6 +239,14 @@ Global Resolver over Cloud WAN needs core network policy version 2026.10 or late
     How organizations use AWS Cloud WAN to simplify and scale their global networks.
 
     [:octicons-arrow-right-24: Case studies](https://aws.amazon.com/solutions/case-studies/browse-customer-success-stories/?ams%23interactive-card-vertical%23pattern-data-524264962.search=Cloud%20WAN)
+
+*   :material-file-document: **Multipath Resilience for AWS Cloud WAN**
+
+    ---
+
+    The `multipath-resilience` block in the core network policy, edge sets, and how to view coverage per policy version.
+
+    [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/network-manager/latest/cloudwan/enable-multipath-resilience-cloudwan.html)
 
 </div>
 
@@ -740,6 +760,10 @@ Enable dual-stack on Transit Gateway attachments and propagate IPv6 routes along
 
 Track `BytesIn`, `BytesOut`, `PacketDropCountBlackhole`, and `PacketDropCountNoRoute` in Amazon CloudWatch at minimum; blackhole and no-route drops usually point directly to a missing or incorrect route table entry. Add `PacketDropCountNoPolicy` if you use policy tables; it increments when traffic matches no policy rule, which almost always means a missing catch-all rule. Enable [Transit Gateway Flow Logs](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-flow-logs.html) on the Transit Gateway itself (not just per-VPC flow logs) to get a single, central view of traffic across every attachment, which is faster to query during an incident than stitching together logs from each VPC.
 
+#### Turn on Multipath Resilience on inter-Region peering only when its traffic justifies it
+
+[Multipath Resilience](../foundation/regions-azs.md#cross-region-traffic-on-the-aws-backbone) on an inter-Region peering attachment replicates everything that crosses it, from every route table, and adds a per-GB charge on data sent over it, on top of data processing and inter-Region data transfer ([Transit Gateway pricing](https://aws.amazon.com/transit-gateway/pricing/)). The [quota](https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-quotas.html) on peering attachments between the same two transit gateways is fixed, so you can't separate critical and bulk traffic between the same pair. Bulk traffic on a covered attachment also affects the SLA: a minute in which any single flow exceeds the SLA's per-flow rate ceiling isn't measured for any traffic on that path. When the loss-sensitive traffic is a small share of the peering's volume, a [cross-Region VPC peering connection](#use-peering-for-specific-justified-connections-not-as-a-backbone) with Multipath Resilience limits it to that VPC pair. Each side turns it on separately, and either side can turn it off, so have deployment automation check that the combined status is enabled, not only the requester's setting.
+
 ### When to use AWS Transit Gateway
 
 Transit Gateway is a good fit for organizations that need regional hub-and-spoke connectivity across a moderate number of VPCs and accounts. It's straightforward to set up and integrates with VPN and Direct Connect for hybrid connectivity.
@@ -802,6 +826,14 @@ Cloud WAN peers with existing Transit Gateways, so adoption is incremental rathe
     Pricing covers attachment hours, data processing per GB, and inter-Region peering data transfer.
 
     [:octicons-arrow-right-24: Pricing](https://aws.amazon.com/transit-gateway/pricing/)
+
+*   :material-file-document: **Multipath Resilience for Transit Gateway peering**
+
+    ---
+
+    Per-side settings, states, and changes on existing inter-Region peering attachments.
+
+    [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/vpc/latest/tgw/enable-multipath-resilience-tgw.html)
 
 </div>
 
@@ -1002,7 +1034,13 @@ For new cross-account service-to-service patterns, evaluate VPC Lattice first. F
 
 The non-transitive nature of VPC Peering means connection count grows quadratically. Connecting 10 VPCs in a full mesh requires 45 peering connections, each with its own route table entries in both VPCs. For anything beyond a handful of VPCs, Transit Gateway or Cloud WAN provides centralized management that scales linearly.
 
-Reach for peering when a specific pair of VPCs justifies a dedicated connection, typically for cost or latency reasons. Don't reach for it as the default way of connecting VPCs.
+Reach for peering when a specific pair of VPCs justifies a dedicated connection:
+
+* **Cost.** Peering has no data processing charge, so a high-volume pair, such as database replication, avoids paying it on Transit Gateway or Cloud WAN for its largest flows.
+* **Latency.** Traffic goes straight between the two VPCs, with no hop through a transit gateway or Core Network Edge.
+* **[Multipath Resilience](../foundation/regions-azs.md#cross-region-traffic-on-the-aws-backbone) for one application pair.** A cross-Region peering is the narrowest scope Multipath Resilience can have, so you avoid its per-GB charge ([Amazon VPC pricing](https://aws.amazon.com/vpc/pricing/)) on everything else between the two Regions. Both sides must turn it on and add a route to the peer that is more specific than the hub route, for IPv4 and IPv6; otherwise traffic stays on the unprotected hub path. The peering bypasses central inspection, so inspect inside the two VPCs.
+
+Don't reach for it as the default way of connecting VPCs.
 
 #### Document every peering connection
 
@@ -1032,6 +1070,7 @@ VPC Peering works well for a small number of specific, justified connections. It
 * You need the lowest possible latency between two specific VPCs, with no intermediate hop.
 * You have a simple topology with a handful of VPCs that won't grow into a mesh.
 * You're connecting a primary and disaster recovery VPC across Regions and don't want the operational overhead of Transit Gateway peering or AWS Cloud WAN for a single pair.
+* One application pair needs [Multipath Resilience](../foundation/regions-azs.md#cross-region-traffic-on-the-aws-backbone) across Regions, and turning it on for the Transit Gateway peering or the Cloud WAN Region pair would charge for all the other traffic between those Regions.
 
 Avoid building your connectivity strategy around VPC Peering if you expect to connect more than a few VPCs. The management overhead and lack of transitive routing make it impractical as a primary connectivity model, and most organizations that start with peering at scale end up migrating to Transit Gateway or AWS Cloud WAN.
 
@@ -1055,6 +1094,14 @@ Avoid building your connectivity strategy around VPC Peering if you expect to co
     Complete documentation covering creating peering connections, route table updates, limitations, and security group referencing.
 
     [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/vpc/latest/peering/what-is-vpc-peering.html)
+
+*   :material-file-document: **Multipath Resilience for VPC peering**
+
+    ---
+
+    Per-side settings, states, and cross-account acceptance on cross-Region VPC peering connections.
+
+    [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/vpc/latest/peering/enable-multipath-resilience-peering.html)
 
 *   :material-file-document-outline: **Peering limitations**
 

@@ -26,10 +26,20 @@ From a networking perspective, a Region is the blast radius boundary for most in
 | --- | --- | --- |
 | **Latency to users** | Determines whether you need edge services (CloudFront, Global Accelerator) or can serve directly from the Region. | Measure from your user populations; don't assume geographic proximity equals low latency. |
 | **Direct Connect locations** | Not all Regions have the same Direct Connect partner ecosystem. A Region without a nearby DX location means higher latency for hybrid connectivity. | Check the [AWS Direct Connect locations page](https://aws.amazon.com/directconnect/locations/) before committing to a Region for hybrid workloads. |
-| **Service availability** | Newer networking services (VPC Lattice, Cloud WAN, IPv6-only subnets) launch in major Regions first. Choosing a smaller Region may limit your architecture options. | Verify that every service in your design is available in the target Region before deployment. |
+| **Service availability** | Newer networking services (VPC Lattice, Cloud WAN, IPv6-only subnets) launch in major Regions first. Choosing a smaller Region may limit your architecture options. | Verify that every service in your design is available in the target Region before deployment. Multipath Resilience applies only between two Regions that both support it, so check both Regions of each cross-Region pair. |
 | **IPv6 service readiness** | Not all networking features support IPv6 equally across Regions. IPv6-only subnets, dual-stack VPC Lattice, and IPv6 Transit Gateway routing launched in major Regions first. | Confirm IPv6 support for each service in your target Region. A dual-stack architecture in a Region with partial IPv6 support creates operational inconsistency. |
 | **Cross-Region data transfer cost** | Inter-Region traffic is significantly more expensive than intra-Region traffic. Multi-Region designs must account for replication and API call costs. | Model your expected cross-Region traffic volume and price it explicitly in the architecture review. |
 | **Compliance and data residency** | Some regulations require data to stay within specific geographic boundaries, which constrains Region choice regardless of other factors. | Identify regulatory constraints first; they override all other criteria. |
+
+### Cross-Region traffic on the AWS backbone
+
+Traffic between AWS Regions travels on the [AWS global network](https://aws.amazon.com/about-aws/global-infrastructure/global-network/), whether it uses private addresses or public endpoints, and it is [encrypted at the physical layer](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/data-protection.html) before it leaves AWS facilities. Redundant links and automated rerouting work around failures, but a fiber cut or link failure can still interrupt traffic while routing converges. TCP and retries absorb that for most applications; payment authorization, trading, voice, and live media often can't.
+
+[Multipath Resilience](https://aws.amazon.com/vpc/features/vpc-multipath-resilience/) closes that gap for private traffic between VPCs over cross-Region VPC peering, Transit Gateway inter-Region peering, and AWS Cloud WAN, without application changes: it copies each packet onto physically diverse backbone paths and delivers the first copy to arrive. [Transit Gateway peering](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-peering.html) routes IPv4 and IPv6 traffic, but the Multipath Resilience documentation doesn't say how it treats each address family, so treat IPv6 coverage for dual-stack workloads as unconfirmed until AWS documents it. It applies only between two Regions that both support it, so check each Region of a pair against the [supported Regions](https://docs.aws.amazon.com/vpc/latest/peering/enable-multipath-resilience-peering.html) before you plan peering connections or Cloud WAN edge locations around it. It's charged per GB sent, on top of inter-Region data transfer ([Amazon VPC](https://aws.amazon.com/vpc/pricing/), [AWS Transit Gateway](https://aws.amazon.com/transit-gateway/pricing/), and [AWS Cloud WAN](https://aws.amazon.com/cloud-wan/pricing/) pricing).
+
+The [99.999% daily uptime SLA](https://aws.amazon.com/vpc/features/vpc-multipath-resilience/sla/) covers only the backbone between Regions, not anything inside a Region or the path from on premises. It counts only minutes in which a path carries a minimum packet volume and no single flow exceeds a per-flow rate ceiling, and it also sets a daily packet-delivery floor; the SLA page defines the thresholds. An idle standby path, or a minute that contains one high-rate flow such as a bulk replication stream, isn't measured even with Multipath Resilience on, so don't count standby or bulk traffic as covered by the commitment.
+
+***Key insight:*** *Multipath Resilience protects the backbone between Regions only, so scope it to the cross-Region paths whose packet loss the application can't absorb.*
 
 ## Availability Zones
 
@@ -225,6 +235,14 @@ AWS Wavelength embeds compute and storage within telecommunications providers' 5
     Documentation on Wavelength Zone networking, carrier gateways, and integration with parent Region VPCs.
 
     [:octicons-arrow-right-24: Wavelength](https://docs.aws.amazon.com/wavelength/latest/developerguide/what-is-wavelength.html)
+
+*   :material-content-duplicate: **Multipath Resilience**
+
+    ---
+
+    How packet replication works, supported connection types, and use cases.
+
+    [:octicons-arrow-right-24: Multipath Resilience](https://aws.amazon.com/vpc/features/vpc-multipath-resilience/)
 
 </div>
 
