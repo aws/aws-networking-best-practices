@@ -2678,7 +2678,7 @@
 </tr>
 </tbody>
 </table>
-<p>Combine cross-zone-off with <a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-load-balancer-attributes.html">Availability Zone <abbr title="Domain Name System">DNS</abbr> affinity</a> (Route 53 Resolver returns the <abbr title="Network Load Balancer">NLB</abbr>'s IP in the client's own Availability Zone) when both halves of the path should stay zonal. Plan for targets to scale per Availability Zone rather than as a single pool.</p>
+<p>Combine cross-zone-off with <a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-load-balancer-attributes.html">Availability Zone <abbr title="Domain Name System">DNS</abbr> affinity</a> (Route 53 Resolver returns the <abbr title="Network Load Balancer">NLB</abbr>'s IP in the client's own Availability Zone) when both halves of the path should stay zonal. Plan for targets to scale per Availability Zone rather than as a single pool. <abbr title="Network Load Balancer">NLB</abbr> Availability Zone <abbr title="Domain Name System">DNS</abbr> affinity works within one <abbr title="Network Load Balancer">NLB</abbr>. To route clients between separate endpoints or load balancers, one per Availability Zone, use <a href="../../foundation/dns/#use-az-affinity-records-to-keep-queries-in-their-availability-zone">Route 53 <abbr title="Availability Zone">AZ</abbr>-affinity records</a> instead.</p>
 <ul>
 <li>
 <p><strong>Enable <a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/network/zonal-shift.html">zonal shift</a> through Amazon Application Recovery Controller</strong> (ARC) for production NLBs. An operator-triggered zonal shift removes the impaired <abbr title="Availability Zone">AZ</abbr>'s IP from <abbr title="Domain Name System">DNS</abbr> so new connections go to healthy Availability Zones (existing connections drain as they close). Configure <code>zonal autoshift</code> for AWS-triggered activation when AWS-internal telemetry detects an Availability Zone impairment; it requires a weekly practice-run configuration so the application is validated to run cleanly without one Availability Zone before a real shift fires.</p>
@@ -3030,7 +3030,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 16, 2026 17:14:40 UTC">October 16, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 4, 2026 18:15:38 UTC">December 4, 2026</span>
   </span>
 
     

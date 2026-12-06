@@ -738,6 +738,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#route-queries-by-availability-zone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Route queries by Availability Zone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#dns-failover-for-private-and-hybrid-endpoints" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -814,6 +825,17 @@
     <span class="md-ellipsis">
       
         Resolver, Profiles, and Global Resolver
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#az-affinity-routing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AZ-affinity routing
       
     </span>
   </a>
@@ -1997,6 +2019,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#route-queries-by-availability-zone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Route queries by Availability Zone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#dns-failover-for-private-and-hybrid-endpoints" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2073,6 +2106,17 @@
     <span class="md-ellipsis">
       
         Resolver, Profiles, and Global Resolver
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#az-affinity-routing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AZ-affinity routing
       
     </span>
   </a>
@@ -2294,10 +2338,26 @@
 </ul>
 <p>Keep fallback off when the domain is internal only, or when a missing private name must fail rather than resolve publicly: with fallback on, a mistyped private name can reach a public endpoint. AWS documentation doesn't say how fallback answers appear in Resolver query logs, so validate that before you alarm on NXDOMAIN rates.</p>
 <p><strong><em>Key insight:</em></strong> <em>The private zone is always checked first, and only names it doesn't contain fall back. Once you override a name, define every record type clients need for it, including AAAA.</em></p>
+<h3 id="route-queries-by-availability-zone">Route queries by Availability Zone<a class="headerlink" href="#route-queries-by-availability-zone" title="Permanent link">&para;</a></h3>
+<h4 id="use-az-affinity-records-to-keep-queries-in-their-availability-zone">Use <abbr title="Availability Zone">AZ</abbr>-affinity records to keep queries in their Availability Zone<a class="headerlink" href="#use-az-affinity-records-to-keep-queries-in-their-availability-zone" title="Permanent link">&para;</a></h4>
+<p>Traffic that crosses Availability Zones adds latency and data transfer charges. <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-azaffinity.html"><abbr title="Availability Zone">AZ</abbr>-affinity routing</a> answers each query with the record for the Availability Zone it comes from. Use it when each Availability Zone has its own endpoint, such as instances or separate load balancers, and clients resolve through <abbr title="Virtual Private Cloud">VPC</abbr> Resolver.</p>
+<p>All records in a group share one name and type, and Route 53 answers with the first healthy one in this order: Availability Zone, Zone Group (the Availability Zone's group, such as <code>us-east-1-zg-1</code>), Region, Partition, then Global. The Region record covers clients in the same Region, so a Partition record only answers queries from other Regions. Start with one record per Availability Zone, a Region record, and a Global record. Without the Region record, an unhealthy zonal record falls straight to Global. A Region record that lists every zonal IP address keeps returning the failed one, so make it an alias to health-checked records with Evaluate target health set, or point it at an endpoint that drops unhealthy targets itself, such as a load balancer. Without a Global record, unmatched queries get an empty answer (NODATA).</p>
+<ul>
+<li><strong>Use Availability Zone IDs, not names.</strong> A name such as <code>us-east-1a</code> maps to a different zone in each account; an ID such as <code>use1-az1</code> doesn't.</li>
+<li><strong>Attach a health check to every record.</strong> A record without one always counts as healthy, so Route 53 never falls back past it, and if every matching record is unhealthy, Route 53 answers with the most specific anyway. For alias records, set Evaluate target health. Standard health checkers can't reach private IP addresses, so private targets need a <a href="#use-private-endpoint-health-checks-for-dns-failover-of-private-and-hybrid-endpoints">private endpoint health check</a> in the <a href="#place-the-health-check-source-in-the-account-that-owns-the-records">account that owns the records</a>, or a check based on a CloudWatch alarm.</li>
+<li><strong>Publish zonal <code>AAAA</code> records alongside zonal <code>A</code> records.</strong> A group has one record type, so a dual-stack service needs both sets. With zonal <code>A</code> records only, <abbr title="Internet Protocol version 6">IPv6</abbr> clients get the Global <code>AAAA</code> answer, which isn't zonal, so their traffic still crosses Availability Zones. Without a Global <code>AAAA</code> record, <abbr title="Internet Protocol version 6">IPv6</abbr>-only clients get no answer.</li>
+<li><strong>Use one short <abbr title="Time To Live">TTL</abbr> across the group.</strong> Every record must have the same <abbr title="Time To Live">TTL</abbr>, and a long one keeps clients on a record Route 53 stopped returning because it is unhealthy (<a href="#use-private-endpoint-health-checks-for-dns-failover-of-private-and-hybrid-endpoints">failover TTLs</a>).</li>
+<li><strong>Know the limits.</strong> No Local Zones, Wavelength Zones, Outposts, or Traffic Flow policies, and it isn't access control. Queries that don't come through <abbr title="Virtual Private Cloud">VPC</abbr> Resolver, such as queries from the internet, match only the Global record.</li>
+<li><strong>Expect hybrid queries to follow the inbound endpoint's Availability Zone.</strong> A query that arrives through a <a href="#design-forwarding-rules-for-hybrid-dns-resolution">Resolver inbound endpoint</a> gets the record for the Availability Zone of the endpoint IP address that received it. AWS documentation doesn't describe this; it is observed in testing, so verify it in your own design. Put endpoint IP addresses in every Availability Zone that has a zonal record, and spread on-premises forwarders across all of them.</li>
+<li><strong>For a single Network Load Balancer, use <abbr title="Network Load Balancer">NLB</abbr> Availability Zone <abbr title="Domain Name System">DNS</abbr> affinity.</strong> The <a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-load-balancer-attributes.html">attribute</a> already returns the <abbr title="Network Load Balancer">NLB</abbr>'s IP address in the client's Availability Zone. Use <abbr title="Availability Zone">AZ</abbr>-affinity records between separate endpoints or load balancers (<a href="../../application-networking/load-balancing/#network-load-balancer-best-practices"><abbr title="Network Load Balancer">NLB</abbr> best practices</a>).</li>
+<li><strong>Test from each Availability Zone.</strong> The console's <abbr title="Domain Name System">DNS</abbr> checking tool and the <code>TestDNSAnswer</code> API don't support these records, so query <abbr title="Virtual Private Cloud">VPC</abbr> Resolver from an instance in each Availability Zone.</li>
+</ul>
+<p>Each health check is billed per month, plus each optional feature such as HTTPS, string matching, or the fast request interval. Private endpoint health checks add a health check source billed per Availability Zone association per hour (<a href="https://aws.amazon.com/route53/pricing/">Route 53 pricing</a>, <a href="#decide-the-sources-configuration-up-front">sharing sources</a>). The charges grow with the number of zonal records and the saving with cross-<abbr title="Availability Zone">AZ</abbr> traffic, so for a low-traffic service the checks can cost more than they save.</p>
+<p><strong><em>Key insight:</em></strong> <em>Zonal answers reach only queries that come through <abbr title="Virtual Private Cloud">VPC</abbr> Resolver. The Global record answers everything else.</em></p>
 <h3 id="dns-failover-for-private-and-hybrid-endpoints"><abbr title="Domain Name System">DNS</abbr> failover for private and hybrid endpoints<a class="headerlink" href="#dns-failover-for-private-and-hybrid-endpoints" title="Permanent link">&para;</a></h3>
 <h4 id="use-private-endpoint-health-checks-for-dns-failover-of-private-and-hybrid-endpoints">Use private endpoint health checks for <abbr title="Domain Name System">DNS</abbr> failover of private and hybrid endpoints<a class="headerlink" href="#use-private-endpoint-health-checks-for-dns-failover-of-private-and-hybrid-endpoints" title="Permanent link">&para;</a></h4>
 <p>Amazon Route 53 private endpoint health checks probe a private IP address or domain name over HTTP, HTTPS, or <abbr title="Transmission Control Protocol">TCP</abbr> from a health check source: network interfaces that Route 53 places in a <abbr title="Virtual Private Cloud">VPC</abbr> you choose. When a target fails, Route 53 marks its records in the private hosted zone unhealthy, and the routing policy answers with a healthy endpoint. Use them for active-passive failover of internal APIs, databases, targets behind internal load balancers, and on-premises endpoints over AWS Direct Connect or AWS Site-to-Site <abbr title="Virtual Private Network">VPN</abbr>, with no public IP address on the target. They replace a custom loop of a CloudWatch alarm and a Lambda function that updates records through the Route 53 API, which takes minutes to fail over and is code you maintain.</p>
-<p>Detection and the record change are designed to take seconds, but clients move only when their cached answer expires. Record TTLs and resolver caching set the failover time clients see, so keep TTLs short on failover records.</p>
+<p>Detection takes about the <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-creating-values.html">request interval times the failure threshold</a>. The fast request interval shortens it, at an extra charge. Clients then move only when their cached answer expires, so the failover time they see is detection plus the record <abbr title="Time To Live">TTL</abbr>. Keep TTLs short on failover records.</p>
 <p>Private endpoint health checks are <strong>not</strong> the right choice when:</p>
 <ul>
 <li><strong>The target has a public endpoint.</strong> Use public health checks.</li>
@@ -2470,6 +2530,16 @@
 <li>Failover depends on composite health over several checks (calculated health checks currently can't reference private checks; use a health check based on a CloudWatch alarm)</li>
 <li>Clients resolve the name through <abbr title="Domain Name System">DNS</abbr> servers that Route 53 doesn't answer for (failover records have no effect for them)</li>
 </ul>
+<p><strong><abbr title="Availability Zone">AZ</abbr>-affinity records</strong> are the right choice when:</p>
+<ul>
+<li>Each Availability Zone has its own endpoint, such as instances or separate load balancers, and clients should reach the one in their own Availability Zone</li>
+<li>Clients resolve the name through <abbr title="Virtual Private Cloud">VPC</abbr> Resolver</li>
+</ul>
+<p><abbr title="Availability Zone">AZ</abbr>-affinity records are <strong>not</strong> the right choice when:</p>
+<ul>
+<li>The name points to a single Network Load Balancer (use <abbr title="Network Load Balancer">NLB</abbr> Availability Zone <abbr title="Domain Name System">DNS</abbr> affinity)</li>
+<li>Clients don't resolve the name through <abbr title="Virtual Private Cloud">VPC</abbr> Resolver (they match only the Global record)</li>
+</ul>
 <p><strong>Route 53 Profiles</strong> are the right choice when:</p>
 <ul>
 <li>You operate more than a handful of accounts and need consistent <abbr title="Domain Name System">DNS</abbr> configuration across all of them</li>
@@ -2512,6 +2582,23 @@
 <hr />
 <p>Concepts, <abbr title="Domain Name System">DNS</abbr> views, access control, core network endpoints, sharing, and quotas for Global Resolver.</p>
 <p><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/gr-what-is-global-resolver.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Documentation</a></p>
+</li>
+</ul>
+</div>
+<h3 id="az-affinity-routing"><abbr title="Availability Zone">AZ</abbr>-affinity routing<a class="headerlink" href="#az-affinity-routing" title="Permanent link">&para;</a></h3>
+<div class="grid cards">
+<ul>
+<li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong><abbr title="Availability Zone">AZ</abbr>-affinity routing</strong></p>
+<hr />
+<p>Location types and their fallback order, <abbr title="Availability Zone">AZ</abbr> IDs and Zone Groups, health checks, and considerations such as unsupported location types and testing.</p>
+<p><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-azaffinity.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Documentation</a></p>
+</li>
+<li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>Values specific for <abbr title="Availability Zone">AZ</abbr>-affinity records</strong></p>
+<hr />
+<p>Record name, type, <abbr title="Time To Live">TTL</abbr>, location type, and health check values, and the rules they follow across a group of <abbr title="Availability Zone">AZ</abbr>-affinity records.</p>
+<p><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-values-azaffinity.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Documentation</a></p>
 </li>
 </ul>
 </div>
@@ -2606,7 +2693,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 3, 2026 23:19:09 UTC">December 3, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 6, 2026 00:32:02 UTC">December 6, 2026</span>
   </span>
 
     

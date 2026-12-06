@@ -2213,6 +2213,7 @@
 <ul>
 <li><strong>Use Amazon Route 53 Profiles to distribute private hosted zones, Resolver forwarding rules, and <abbr title="Domain Name System">DNS</abbr> Firewall rule groups across multi-account environments</strong>. Share at the OU level so new accounts inherit configuration automatically. Without Profiles, multi-account <abbr title="Domain Name System">DNS</abbr> turns into custom cross-account-association automation; with Profiles it's a first-class operation.</li>
 <li><strong>Decide deliberately between centralized and decentralized private hosted zone ownership</strong> (or a hybrid of the two), based on how the organization works: platform-owned with delegated change paths for application teams, or team-owned with platform aggregation through a shared admin Profile.</li>
+<li><strong>Name <abbr title="Availability Zone">AZ</abbr>-affinity records by Availability Zone ID, not name</strong>. IDs such as <code>use1-az1</code> are consistent across accounts, while names such as <code>us-east-1a</code> are not. See <a href="../../foundation/dns/#use-az-affinity-records-to-keep-queries-in-their-availability-zone">Use <abbr title="Availability Zone">AZ</abbr>-affinity records to keep queries in their Availability Zone</a>.</li>
 <li><strong>Always front load balancers and Amazon <abbr title="Virtual Private Cloud">VPC</abbr> Lattice services with a Route 53 alias record</strong>. Alias records are first-class for <abbr title="Application Load Balancer">ALB</abbr>, <abbr title="Network Load Balancer">NLB</abbr>, and Amazon <abbr title="Virtual Private Cloud">VPC</abbr> Lattice services; they resolve at AWS-<abbr title="Domain Name System">DNS</abbr>-time without an extra CNAME hop and are free of charge inside Route 53 hosted zones. The alias means the implementation can change underneath without consumers noticing.</li>
 <li><strong>Use AWS Cloud Map only when its specific shape matches the workload</strong>. Amazon ECS service discovery's per-task automatic registration, or attribute-filtered discovery (<code>deployment_color = blue</code>). For everything else, Route 53 is simpler.</li>
 <li><strong>Avoid hard-coded IPs and bare load-balancer or Amazon <abbr title="Virtual Private Cloud">VPC</abbr> Lattice <abbr title="Domain Name System">DNS</abbr> names in application code</strong>. Both bind the consumer to a specific instantiation of the provider; the Route 53 alias indirection is what makes any change safe.</li>
@@ -2718,7 +2719,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 1, 2026 12:45:35 UTC">December 1, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 1, 2026 15:33:15 UTC">December 1, 2026</span>
   </span>
 
     
