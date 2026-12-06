@@ -243,7 +243,7 @@ This policy says: "Only the OrderService role in account 111122223333 can POST t
 
 ## Service insertion for inter-segment inspection
 
-When segments need to communicate, you may need to inspect that traffic for threats, compliance, or policy enforcement. AWS Cloud WAN service insertion and Transit Gateway routing both support directing inter-segment traffic through inspection VPCs running AWS Network Firewall or third-party appliances.
+When segments need to communicate, you may need to inspect that traffic for threats, compliance, or policy enforcement. AWS Cloud WAN service insertion and Transit Gateway routing both support directing inter-segment traffic through inspection VPCs running AWS Network Firewall or third-party appliances. Service insertion with `send-via` only supports inspection VPCs; an [Amazon VPC SSE connect](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-sse-attachment.html#cloudwan-sse-attachment-limits) attachment can't act as the inspection hop between segments.
 
 !!! tip "Container workloads in inspection rules"
     AWS Network Firewall container associations keep a dynamic IP set from Amazon ECS task and Amazon EKS pod lifecycle events, so inter-segment inspection rules can target specific workloads instead of whole segment CIDRs. The association only changes what a rule matches — routing (Cloud WAN service insertion or Transit Gateway) still decides which traffic reaches the firewall. See [Scope egress rules to container workloads](outbound.md#scope-egress-rules-to-container-workloads) for the per-account/Region sharing and the constraints that silently block a match.

@@ -231,6 +231,11 @@ Use an external secure access service edge (SASE) or proxy provider as the route
 
 This pattern is bounded by per-tunnel throughput and per-attachment route quotas; check the current [Site-to-Site VPN](https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html), [Transit Gateway](https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-quotas.html), and [Cloud WAN](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-quotas.html) quotas. It is not the right choice when the provider paths cannot carry sustained egress or when the extra provider hop exceeds the workload's latency budget.
 
+!!! note "Managed option in preview: workload egress through SSE connect"
+    [Amazon VPC SSE connect](https://docs.aws.amazon.com/network-manager/latest/sse-connect/what-is-sse-connect.html) is generally available for [workforce access](remote-access.md#partner-sse-solutions); workload egress through it, which replaces the tunnels below, is in preview. Keep the self-built design, and evaluate SSE connect if your provider is [supported](https://docs.aws.amazon.com/network-manager/latest/sse-connect/sse-connect-getting-started.html).
+
+    Both use the same attachment, so enabling workforce access installs the provider's `0.0.0.0/0` and `::/0` wherever it propagates (Transit Gateway) or has a `send-to` (Cloud WAN), and egress from those VPCs through the hub moves to the provider. On Transit Gateway, keep static defaults for both address families to your egress VPC. On Cloud WAN, keep `send-to` off segments whose egress must not change. See [where the default routes land](remote-access.md#decide-where-the-providers-default-routes-land).
+
 Treat the provider path as a centralized egress variant. Site-to-Site VPN provides the internet-based path. Connect applies only when the provider edge is reached through a VPC-hosted appliance or Direct Connect transport; it is not an internet-facing replacement for VPN.
 
 | Decision | Recommended design | Why |
@@ -278,6 +283,7 @@ The services this page references, grouped by where they appear:
 | NAT gateway | Egress (IPv4): managed NAT, regional or zonal mode | [Documentation](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html) |
 | Egress-only internet gateway | Egress (IPv6): per-VPC outbound IPv6 path | [Documentation](https://docs.aws.amazon.com/vpc/latest/userguide/egress-only-internet-gateway.html) |
 | Route 53 DNS Firewall | Egress: domain-based outbound filtering across VPCs | [Documentation](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-dns-firewall.html) |
+| Amazon VPC SSE connect | Egress: managed attachment to an SSE provider (generally available for workforce access; workload egress in preview) | [User Guide](https://docs.aws.amazon.com/network-manager/latest/sse-connect/what-is-sse-connect.html) |
 | AWS Network Firewall Proxy *(preview)* | Egress: managed explicit forward proxy | [Announcement](https://aws.amazon.com/about-aws/whats-new/2025/11/aws-network-firewall-proxy-preview/) |
 | VPC endpoints (AWS PrivateLink) | Egress: keeps AWS service traffic off the egress path | [Documentation](https://docs.aws.amazon.com/vpc/latest/privatelink/what-is-privatelink.html) |
 | AWS Network Firewall | Ingress + egress: managed stateful firewall | [Documentation](https://docs.aws.amazon.com/network-firewall/latest/developerguide/what-is-aws-network-firewall.html) |

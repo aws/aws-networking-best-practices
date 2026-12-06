@@ -82,13 +82,36 @@ The default Flow Log format captures only 14 fields. The custom format supports 
 | --- | --- |
 | `traffic-path` | Identifies the path traffic took (IGW, VGW, Transit Gateway, VPC Peering, etc.) — critical for cost attribution |
 | `flow-direction` | Distinguishes ingress from egress at the ENI level |
-| `pkt-src-addr` / `pkt-dst-addr` | Original source/destination before NAT translation — essential when traffic traverses NAT gateways |
+| `pkt-srcaddr` / `pkt-dstaddr` | Original source/destination before NAT translation — essential when traffic traverses NAT gateways |
 | `tcp-flags` | Identifies SYN-only flows (connection attempts), RST (rejected connections), and FIN (clean closures) |
 | `sublocation-type` / `sublocation-id` | Identifies the specific wavelength zone or local zone |
 | `type` | IPv4 or IPv6 — use this to filter and analyze IPv6 traffic patterns |
 | `az-id` | Availability Zone ID — critical for identifying cross-AZ traffic and associated costs |
 
 The `type` field is particularly important for IPv6 visibility. Flow Logs capture both IPv4 and IPv6 traffic in the same log stream. Use the `type` field to filter, analyze adoption rates, and identify workloads that have migrated to IPv6.
+
+#### Add Amazon ECS and Amazon EKS fields in VPCs that run containers
+
+Task and pod IP addresses are reused, so joining flow records to cluster state later attributes old flows to the wrong workload. The [container fields](https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html) record which cluster, service, task or pod held the address at the time of the flow.
+
+| | Amazon ECS fields | Amazon EKS fields |
+| --- | --- | --- |
+| **Include at least** | `ecs-cluster-name`, `ecs-service-name`, `ecs-task-id` | `eks-cluster-arn`, `eks-pod-namespace`, `eks-pod-name`, an ownership label such as `eks-label-app` |
+| **Coverage** | `awsvpc` tasks on Amazon EC2 and AWS Fargate | IPv4 and IPv6 pods on Amazon EC2 nodes with the Amazon VPC CNI, in VPC- or subnet-level flow logs. Not Fargate, Amazon EKS Hybrid Nodes or other CNIs |
+| **Record names** | The task the traffic is from | The pod in `pkt-srcaddr` (egress) or `pkt-dstaddr` (ingress) |
+| **Creator needs** | `ecs:ListClusters`, plus the `List` action for each other field type | `eks:ListClusters` |
+
+Also add `pkt-srcaddr`, `pkt-dstaddr` and `flow-direction`. Use a named label for ownership, since `eks-label-1` to `eks-label-4` shift as labels are added. Each field enlarges every record, and you [pay per GB](#understand-the-cost-model-before-scaling-flow-log-collection), so add extra labels only where you query them.
+
+The fields read `-` when the workload's own address isn't on the record:
+
+* **Translation**: VPC CNI source NAT (default for IPv4 traffic leaving the VPC), host-network pods, NodePort Services and IPv6 pods reaching IPv4 destinations show the node address. NAT gateway records show the gateway's address.
+* **Other accounts**: workloads owned by another account, such as shared VPC participants.
+* **Timing**: pods running before the account's first flow log with Amazon EKS fields, until they restart. Attribution is best effort, so a pod's first records, or the minute an address changes hands, can be `-` or name the previous pod.
+
+A proxy or forwarding pod is named instead of the pod behind it. Pod-to-pod traffic on the same network interface is never logged, so a missing record doesn't prove two pods didn't talk. Workloads without the fields still depend on IP joins.
+
+The first flow log with Amazon EKS fields collects pod metadata for every Amazon EKS cluster in the account and Region. Put the fields in the account vending baseline: the format [can't change after creation](https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-limitations.html), so adding them later means replacing the flow log, updating the Athena table and positional queries, and restarting running pods.
 
 #### Deliver Flow Logs to S3 for cost-effective storage and analysis
 
@@ -270,6 +293,7 @@ Each internal traffic monitoring tool answers different questions. Using the wro
 | "Why is Service A getting errors from Service B, and was the request authorized?" | VPC Lattice Access Logs | Per-request detail with response codes, latency, identity, and the auth policy decision |
 | "What did the firewall block in the last hour?" | Network Firewall Alert Logs | Records every drop/alert action with rule attribution |
 | "How much cross-AZ traffic is this VPC generating?" | VPC Flow Logs + `az-id` field | The `az-id` field identifies which Availability Zone each flow originates from |
+| "Which task or pod sent this traffic, even after it was replaced?" | VPC Flow Logs + Amazon ECS or Amazon EKS fields (see [container fields](#add-amazon-ecs-and-amazon-eks-fields-in-vpcs-that-run-containers)) | Each record names the cluster, task or pod that held the address at the time of the flow, so attribution survives IP reuse |
 | "What's the total network throughput for this instance?" | CloudWatch Metrics (NetworkIn/Out) | Pre-aggregated metrics without log parsing |
 | "Is IPv6 traffic flowing in this VPC?" | VPC Flow Logs + `type` field | Filter on `type` = `IPv6` to isolate IPv6 flows |
 | "Is the AWS network causing the degradation on this path?" | Network Synthetic Monitor or Network Flow Monitor network health indicator (see [Network Performance Monitoring](network-performance.md)) | Flow logs show what traversed the network, not whether the AWS-controlled part of the path was impaired |
@@ -328,6 +352,14 @@ They don't capture traffic within a single VPC (subnet-to-subnet, ENI-to-ENI), s
     Complete guide to Flow Log configuration, custom log format fields, delivery destinations, and IAM permissions.
 
     [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs.html)
+
+*   :material-file-document: **Flow log records**
+
+    ---
+
+    Field reference for every custom-format field, including the Amazon ECS and Amazon EKS fields.
+
+    [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html)
 
 *   :material-file-document: **Transit Gateway Flow Logs**
 
