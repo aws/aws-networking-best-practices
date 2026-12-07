@@ -28,9 +28,8 @@ The security controls covered here operate on top of the connectivity and applic
 
 *   **Security Groups (outbound rules)** — Port and protocol restrictions at the ENI level
 *   **Route 53 DNS Firewall** — Domain-based filtering at the DNS resolution layer; cheapest and fastest egress control
-*   **AWS Network Firewall (egress rules)** — Stateful inspection, IPS signatures, and SNI-based domain filtering
+*   **AWS Network Firewall (egress rules)** — Stateful inspection, IPS signatures, SNI-based domain filtering, and, as a NAT/Proxy firewall, explicit proxy for HTTP and HTTPS with NAT
 *   **VPC Endpoints** — Eliminate egress entirely for AWS service traffic (S3, DynamoDB, and more)
-*   **AWS Network Firewall Proxy (preview)** — Managed explicit forward proxy for outbound web traffic
 
 ***Key insight:*** *DNS Firewall is the first egress control you should deploy in every VPC — it covers the widest threat surface at the lowest cost, and it works regardless of whether your egress is centralized or decentralized.*
 
