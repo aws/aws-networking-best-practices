@@ -12,7 +12,7 @@ NODES:
 Synchronous:
 - DNS: AWS icon "Amazon Route 53", label "Service discovery\nRoute 53 + Route 53 Profiles\n(AWS Cloud Map for ECS-native)"
 - VPC Lattice: AWS icon "Amazon VPC Lattice", label "Amazon VPC Lattice services\nDiscovery, auth, weighted routing,\ncross-VPC/account through AWS RAM,\nidentity-aware access logs"
-- mTLS: AWS icon "Elastic Load Balancing (ALB resource icon)", label "Mutual TLS\nALB or VPC Lattice TLS passthrough\n(client-cert use cases)"
+- mTLS: AWS icon "Elastic Load Balancing (ALB resource icon)", label "Mutual TLS\nALB, NLB, or VPC Lattice\nTLS passthrough\n(client-cert use cases)"
 - PrivateLink: AWS icon "AWS PrivateLink", label "AWS PrivateLink endpoint services\nTCP exposure to a small set\nof named consumer VPCs"
 
 Asynchronous:
