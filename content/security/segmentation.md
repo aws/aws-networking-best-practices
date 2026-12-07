@@ -179,7 +179,7 @@ Both provide routing-domain-based segmentation, but they differ in scope and man
 | **Traffic classification** | Destination-based within a segment | Destination-based, plus optional 5-tuple Policy-Based Routing (source and destination CIDR, port, protocol) |
 | **Cost** | Core network edge + attachment + data processing | TGW attachment + data processing |
 | **Resource context in firewall rules** | Not available | Network function attachment and a [context store](https://docs.aws.amazon.com/network-manager/latest/tgwnm/context-stores.html) |
-| **Best for** | Organizations with 10+ accounts, multi-Region, or needing centralized governance | Single-Region environments, during migration to Cloud WAN, or when segmentation must key off source, port, or protocol |
+| **Best for** | Organizations with 10+ accounts, multi-Region, or needing centralized governance | Single-Region environments, during migration to Cloud WAN, or when segmentation must key off source, port, protocol, or resource identity |
 
 For new multi-account deployments, Cloud WAN segments are the recommended approach, unless firewall rules must match on VPCs, subnets, or security groups instead of CIDRs: that needs Transit Gateway. For existing Transit Gateway environments, you can peer TGW with Cloud WAN and migrate incrementally (see [Connectivity Within AWS](../connectivity/within-aws.md) for migration guidance).
 
