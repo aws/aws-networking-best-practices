@@ -74,9 +74,9 @@ Enable access logs on every ALB at creation time. Deliver them to a centralized 
 
 #### Enable NLB access logs for TLS and connection-level visibility
 
-NLB access logs capture connection-level details that ALB logs do not: TLS handshake latency, TLS cipher negotiated, client certificate details (for mutual TLS), connection duration, and bytes transferred per connection. For L4 workloads where you need to understand connection patterns rather than individual requests, NLB logs are the primary data source.
+NLB access logs capture connection-level details for TLS listeners that ALB logs do not: TLS handshake latency, TLS cipher negotiated, connection duration, and bytes transferred per connection. With mutual TLS, each entry also records the verification status, the failure reason, and the leaf client certificate's subject, validity, and serial number. NLB creates access logs only for TLS listeners, so they say nothing about plain TCP or UDP flows; use VPC Flow Logs and NLB CloudWatch metrics for those.
 
-NLB access logs are disabled by default and must be explicitly enabled. Like ALB logs, they deliver to S3 with no additional NLB charge. Enable them on every internet-facing NLB, particularly those terminating TLS, to maintain visibility into client connection behavior and TLS negotiation failures.
+NLB access logs are disabled by default and must be explicitly enabled. Like ALB logs, they deliver to S3 with no additional NLB charge. Enable them on every NLB with a TLS listener, internal or internet-facing, to maintain visibility into client connection behavior, TLS negotiation failures, and mutual TLS rejections.
 
 #### Use CloudFront real-time logs for live operational visibility
 
