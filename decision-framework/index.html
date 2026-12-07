@@ -2675,7 +2675,7 @@
 </table>
 <h3 id="change-two-way-doors-deliberately">Change two-way doors deliberately<a class="headerlink" href="#change-two-way-doors-deliberately" title="Permanent link">&para;</a></h3>
 <h4 id="wait-for-the-trigger-then-change-in-stages">Wait for the trigger, then change in stages<a class="headerlink" href="#wait-for-the-trigger-then-change-in-stages" title="Permanent link">&para;</a></h4>
-<p>Wait for the trigger, because a two-way door changed early adds operating cost without a benefit. When the trigger arrives, run the new path next to the old one, move one environment, Region, or segment at a time starting with non-production, and define the rollback before the change. AWS Cloud WAN policy changes are versioned and applied through a change set, which gives a built-in review point. Use <abbr title="Virtual Private Cloud">VPC</abbr> Flow Logs to compare traffic before and after.</p>
+<p>Wait for the trigger, because a two-way door changed early adds operating cost without a benefit. When the trigger arrives, run the new path next to the old one, move one environment, Region, or segment at a time starting with non-production, and define the rollback before the change. AWS Cloud WAN policy changes are versioned: the change set lists the resources a version changes, and <a href="https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-policy-dry-run.html">Policy Dry Run</a> shows its routing impact before you execute it. Use flow logs on the old and new paths (<abbr title="Virtual Private Cloud">VPC</abbr>, Transit Gateway, or Cloud WAN Flow Logs) to compare traffic before and after.</p>
 <p>A staged change prevents the common failure: a wrong route or security group change that is easy to reverse and still causes an outage, because nobody noticed it for hours. The <a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/plan-your-network-topology.html">AWS Well-Architected Reliability pillar</a> covers change management for network topology.</p>
 <h2 id="when-to-use-this-framework">When to use this framework<a class="headerlink" href="#when-to-use-this-framework" title="Permanent link">&para;</a></h2>
 <p>The door check is the right choice when:</p>
@@ -2808,7 +2808,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 26, 2026 01:15:03 UTC">November 26, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 7, 2026 14:44:30 UTC">December 7, 2026</span>
   </span>
 
     
