@@ -494,6 +494,7 @@ When the fleet serves a transit gateway, attach the GWLB endpoint service direct
 
 * **Allow the transit gateway account on the endpoint service** with the `transit-gateway-attachment` permission type when the two sit in different accounts, and accept the connection if the service requires acceptance.
 * **Select every Availability Zone where the transit gateway has attachments**, as long as the endpoint service supports it too.
+* **Count the attachment against the transit gateway's attachment [quota](https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-quotas.html)**.
 * **Expect the attachment hours and the endpoint charges on the transit gateway owner's bill**, because only that account can create the attachment ([pricing](https://aws.amazon.com/transit-gateway/pricing/)).
 
 For the migration from an inspection VPC and where the attachment isn't supported, see [Attach inspection using a network function attachment](../connectivity/within-aws.md#attach-inspection-using-a-network-function-attachment).
