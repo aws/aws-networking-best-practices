@@ -18,7 +18,12 @@ Application Load Balancer (ALB) and Network Load Balancer (NLB) distribute appli
 
 ## Application Load Balancer (ALB)
 
-[Application Load Balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html) operates at L7. It terminates TLS, decodes HTTP/HTTPS and gRPC, and routes each request based on the request itself: host header, path, HTTP method, query string, source IP, and other request attributes. Targets register in target groups and can be EC2 instances, IP addresses, or AWS Lambda functions. ALB sits in the workload VPC, scales horizontally with no operational management, and integrates natively with [AWS WAF](https://docs.aws.amazon.com/waf/latest/developerguide/waf-chapter.html), Amazon CloudFront, AWS Global Accelerator, AWS Certificate Manager, Auto Scaling, and the container services (Amazon ECS, Amazon EKS).
+[Application Load Balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html) is the L7 load balancer for HTTP, HTTPS, and gRPC. It terminates TLS, reads each request, and routes it on what the request contains.
+
+* **Routing:** host header, path, HTTP method, query string, source IP, and other request attributes.
+* **Targets:** EC2 instances, IP addresses, or AWS Lambda functions, registered in target groups.
+* **Operations:** runs in the workload VPC and scales horizontally with no operational management.
+* **Integrations:** [AWS WAF](https://docs.aws.amazon.com/waf/latest/developerguide/waf-chapter.html), Amazon CloudFront, AWS Global Accelerator, AWS Certificate Manager, Auto Scaling, Amazon ECS, and Amazon EKS.
 
 ### Key capabilities
 
@@ -375,7 +380,11 @@ NLB is not the right choice for HTTP/HTTPS workloads that need request-level rou
 
 ## Gateway Load Balancer (GWLB)
 
-[Gateway Load Balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/gateway/introduction.html) is structurally different from ALB and NLB. It is not for distributing application traffic to targets. It is for **transparent insertion of a fleet of third-party network appliances** (firewalls, intrusion detection and prevention systems, deep packet inspection) into the data path of traffic that's already flowing somewhere else. The appliances sit behind the GWLB; consumer VPCs attach through [GWLB endpoints](https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-load-balancer-endpoints.html) (a PrivateLink-based construct); the load balancer encapsulates traffic so that the appliances receive the original packets transparently along with the metadata needed for return-path stickiness. The original source and destination are preserved, the appliances see the traffic without being addressed directly, and the consumer VPC's routing tables direct traffic through the GWLB endpoint to make this happen.
+[Gateway Load Balancer](https://docs.aws.amazon.com/elasticloadbalancing/latest/gateway/introduction.html) doesn't distribute application traffic to targets the way ALB and NLB do. It inserts a fleet of third-party network appliances (firewalls, intrusion detection and prevention systems, deep packet inspection) transparently into the path of traffic that's already flowing somewhere else.
+
+* **Placement:** the appliances sit behind the GWLB, which is exposed through a VPC endpoint service, so they're never addressed directly.
+* **Steering:** route tables send traffic into the fleet, either to [GWLB endpoints](https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-load-balancer-endpoints.html) (a PrivateLink-based construct) in each consumer VPC, or to a transit gateway that reaches the endpoint service through a [network function attachment](https://docs.aws.amazon.com/vpc/latest/tgw/manage-nf-attachment-gwlb.html).
+* **Transparency:** the GWLB encapsulates traffic with GENEVE, so the appliances receive the original packets, with source and destination preserved, plus the metadata needed for return-path stickiness.
 
 Choose GWLB only when you actually have third-party appliances to insert. For AWS-native L4 firewall inspection, [AWS Network Firewall](https://docs.aws.amazon.com/network-firewall/latest/developerguide/what-is-aws-network-firewall.html) is the managed alternative that doesn't require GWLB.
 
