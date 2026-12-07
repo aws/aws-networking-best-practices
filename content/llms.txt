@@ -29,8 +29,8 @@ How AWS resources communicate with the internet, with each other, and with netwo
 
 Traffic distribution, service discovery, and communication between application components.
 
-- [Load Balancing](application-networking/load-balancing.md): ALB for L7 HTTP/HTTPS/gRPC (content-based routing, TLS, WAF, Automatic Target Weights), NLB for L4 TCP/UDP/TLS/QUIC (static IPs, client IP preservation, PrivateLink front), GWLB for transparent third-party appliance insertion only.
-- [Service to Service](application-networking/service-to-service.md): Service discovery (Route 53 private hosted zones + Profiles), authentication (VPC Lattice auth policies + SigV4), traffic management (VPC Lattice weighted routing for safe deployments), cross-VPC access (VPC Lattice service networks via RAM), async patterns (EventBridge connections to private APIs).
+- [Load Balancing](application-networking/load-balancing.md): ALB for L7 HTTP/HTTPS/gRPC (content-based routing, TLS and mTLS with certificate details to targets, WAF, Automatic Target Weights), NLB for L4 TCP/UDP/TLS/QUIC (static IPs, client IP preservation, mTLS in verify mode with client certificate identity filters, PrivateLink front), GWLB for transparent third-party appliance insertion only.
+- [Service to Service](application-networking/service-to-service.md): Service discovery (Route 53 private hosted zones + Profiles), authentication (VPC Lattice auth policies + SigV4; mTLS on ALB or NLB only when the contract requires it), traffic management (VPC Lattice weighted routing for safe deployments), cross-VPC access (VPC Lattice service networks via RAM), async patterns (EventBridge connections to private APIs).
 - [Container Mesh](application-networking/container-mesh.md): In-cluster networking (VPC CNI, Pod Identity, ECS Service Connect), Amazon VPC Lattice as the alternative to a service mesh (cross-cluster without mesh control plane), self-managed mesh only when sidecar-specific features are genuinely required.
 
 ## Security
