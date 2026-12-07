@@ -10,7 +10,7 @@ GROUPS:
 NODES:
 Synchronous:
 - Discovery: generic icon, label "Service discovery and addressing\nRoute 53 private hosted zones,\nAWS Cloud Map,\ndirect ALB / NLB / VPC Lattice DNS"
-- Auth: AWS icon "AWS Identity and Access Management", label "Authentication and authorization\nVPC Lattice auth policies + SigV4,\nsecurity groups (network-based),\nALB mTLS (client-cert workloads)"
+- Auth: AWS icon "AWS Identity and Access Management", label "Authentication and authorization\nVPC Lattice auth policies + SigV4,\nsecurity groups (network-based),\nALB or NLB mTLS (client-cert workloads)"
 - Cross: AWS icon "Amazon VPC Lattice", label "Cross-VPC and cross-account access\nVPC Lattice + AWS RAM,\nAWS PrivateLink endpoint services,\npeering / TGW / Cloud WAN with internal LBs"
 - Traffic: generic icon, label "Traffic management\nVPC Lattice weighted routing,\nALB weighted target groups,\nRoute 53 weighted records"
 - Obs: AWS icon "Amazon CloudWatch", label "Observability\nVPC Lattice access logs,\nX-Ray / OpenTelemetry / Application Signals,\nVPC Flow Logs"
