@@ -36,7 +36,7 @@ Each layer adds a distinct capability: security groups enforce port and protocol
 
     ---
 
-    Stateful deep packet inspection for outbound traffic: domain filtering, Suricata-compatible IPS signatures, and protocol-aware rules. Deploy it as a NAT/Proxy firewall to add explicit proxy and NAT. The heavyweight option for full traffic inspection.
+    Stateful deep packet inspection for outbound traffic: domain filtering, Suricata-compatible IPS signatures, and protocol-aware rules. For explicit proxy and NAT, create it as a NAT/Proxy firewall; you can't convert an existing firewall, and [other settings](https://docs.aws.amazon.com/network-firewall/latest/developerguide/nfw-proxy-considerations.html) are also fixed at creation. The heavyweight option for full traffic inspection.
 
 *   :material-lan-connect: **VPC Endpoints (AWS PrivateLink)**
 
@@ -102,13 +102,13 @@ IP addresses are unstable identifiers for internet destinations: CDNs rotate the
 
 Filter domains at two layers. DNS Firewall is the primary filter: it blocks at resolution time, the cheapest and earliest point. Network Firewall is the backstop in the data path: it matches the SNI in TLS or the Host header in HTTP, so it catches clients that skip DNS and connect to a hardcoded IP. [Resolved IP validation](https://docs.aws.amazon.com/network-firewall/latest/developerguide/route53-resolved-ip-validation.html) closes the remaining gap in that backstop. Network Firewall checks that each connection's destination IP was returned by Route 53 Resolver in your VPCs, so a client can't send an allowed SNI or Host header to a different IP. Pair it with resolved-domain rules to filter domains over non-TLS protocols such as SFTP and SSH, and [roll it out in alert mode](#roll-out-resolved-ip-validation-in-alert-mode) before you enforce it.
 
-On a NAT/Proxy Network Firewall, the proxy resolves each destination instead of the client, and that query passes through the firewall too. Under a default-drop policy, allow each domain with two accept rules: a DNS rule, so the proxy can resolve the domain and open the `CONNECT` tunnel, and a TLS SNI rule, so a client can't open a tunnel to an allowed domain and then switch to a different SNI inside it. Expect a lag when you block a domain: the proxy caches DNS answers (TTLs of 5 to 3,600 seconds), so a new drop rule applies only once the cached entry expires.
+On a NAT/Proxy firewall, the proxy resolves each destination instead of the client, and that query passes through the firewall too. Under a default-drop policy, allow each domain with two accept rules: a DNS rule, so the proxy can resolve the domain and open the `CONNECT` tunnel, and a TLS SNI rule, so a client can't open a tunnel to an allowed domain and then switch to a different SNI inside it. Expect a lag when you block a domain: the proxy caches DNS answers, so a new drop rule applies only once the cached entry expires.
 
 | Filtering approach | Strengths | Weaknesses |
 | --- | --- | --- |
 | **IP-based (security groups, NACLs)** | Zero cost, always available, no additional service needed | IPs change, CDNs share IPs, impossible to maintain for SaaS destinations |
 | **Domain-based at DNS (DNS Firewall)** | Low cost, prevents connection before it starts, covers all protocols | Bypassed by hardcoded IPs, DNS-over-HTTPS, or IP-literal URLs |
-| **Domain-based in the data path (Network Firewall, routed or NAT/Proxy)** | Catches connections regardless of how the IP was resolved; with resolved IP validation, covers non-TLS protocols and resists SNI spoofing | Adds inspection cost; URL paths need TLS inspection; NAT/Proxy needs client proxy settings; resolved IP validation needs [careful rollout](#roll-out-resolved-ip-validation-in-alert-mode) |
+| **Domain-based in the data path (Network Firewall, routed or NAT/Proxy)** | Catches connections regardless of how the IP was resolved; with resolved IP validation, covers non-TLS protocols and resists SNI spoofing | Adds inspection cost; URL paths need TLS inspection; NAT/Proxy needs client proxy settings; resolved IP validation needs a dedicated DNS Firewall rule group and zone-aligned routing (see [Roll out resolved IP validation in alert mode](#roll-out-resolved-ip-validation-in-alert-mode)) |
 
 #### Roll out resolved IP validation in alert mode
 
@@ -303,7 +303,7 @@ DNS Firewall is **not sufficient alone** when:
 
 * Workloads connect to hardcoded IPs (use Network Firewall)
 * You need payload inspection or IPS signatures (use Network Firewall)
-* You need to filter by URL path, not just domain (use Network Firewall with TLS inspection; a NAT/Proxy firewall can scope decryption to the domains that need it)
+* You need to filter by URL path, not just domain (use Network Firewall with TLS inspection; a NAT/Proxy firewall can scope decryption to the domains that need it, but TLS inspection doesn't work through VPC endpoint associations in other accounts)
 
 **AWS Network Firewall** is the right choice when:
 
@@ -312,14 +312,15 @@ DNS Firewall is **not sufficient alone** when:
 * You must catch connections to hardcoded IPs that bypass DNS
 * Domain filtering via SNI, or via resolved IP validation for non-TLS protocols, is needed as a backstop to DNS Firewall
 * Egress policy must differ between Amazon ECS or Amazon EKS workloads that share a VPC or subnet (use container associations)
-* You're replacing a self-hosted Squid or other forward-proxy fleet (use a NAT/Proxy firewall)
-* Centralized IPv4 egress must serve VPCs with overlapping CIDRs through one set of egress IP addresses (use a NAT/Proxy firewall)
+* You're replacing a self-hosted Squid or other forward-proxy fleet (use a NAT/Proxy firewall). The proxy hostname resolves only to the firewall endpoint in the client's own Availability Zone, with no failover, so run the firewall in every Availability Zone that has clients
+* Centralized IPv4 egress must serve VPCs with overlapping CIDRs through one set of egress IP addresses (use a NAT/Proxy firewall). Its NAT gateways use IPv4 addresses, so IPv6 still exits each VPC through its egress-only internet gateway (see [Understand that there is no managed NAT66](#understand-that-there-is-no-managed-nat66))
 
 Network Firewall is **not the right choice** when:
 
 * DNS Firewall alone covers your domain-filtering needs (avoid the cost)
 * The workload has no internet egress (no traffic to inspect)
 * Budget constraints make per-endpoint-hour charges prohibitive (use DNS Firewall as primary)
+* As a NAT/Proxy firewall, when the destination must see the client source IP or the firewall must attach to a transit gateway or AWS Cloud WAN (use a routed firewall)
 
 **VPC Endpoints** are the right choice when:
 
@@ -333,7 +334,7 @@ Network Firewall is **not the right choice** when:
 | --- | --- | --- |
 | **DNS Firewall + VPC Endpoints** | Domain-based blocking for internet-bound traffic | Path elimination for AWS service traffic (never hits DNS Firewall for endpoint-resolved names) |
 | **DNS Firewall + Network Firewall** | First-pass domain filtering at DNS resolution (cheap, fast) | Second-pass inspection of actual traffic (catches hardcoded IPs, IPS signatures, protocol violations) |
-| **Network Firewall + NAT gateway** | Stateful inspection before traffic exits | Address translation and egress path for IPv4: with a routed firewall, your own NAT gateway after the firewall endpoint, which preserves the client source IP through inspection; with a NAT/Proxy firewall, NAT gateways that the firewall creates, which replace it |
+| **Network Firewall + NAT gateway** | Stateful inspection before traffic exits | Address translation and egress path for IPv4: with a routed firewall, your own NAT gateway after the firewall endpoint, which preserves the client source IP through inspection; with a NAT/Proxy firewall, NAT gateways that the firewall creates, which replace the client source IP |
 | **Security Groups + DNS Firewall** | Port/protocol restriction at the ENI | Domain-based restriction at DNS resolution |
 | **Firewall Manager + DNS Firewall** | Centralized policy definition and automatic deployment | Per-VPC DNS query filtering |
 | **Firewall Manager + Network Firewall** | Centralized rule group management across accounts | Per-VPC or centralized-VPC traffic inspection |
