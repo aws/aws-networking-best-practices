@@ -160,7 +160,7 @@ A decision record ties the two tools together. Without the trigger, a record exp
 
 #### Wait for the trigger, then change in stages
 
-Wait for the trigger, because a two-way door changed early adds operating cost without a benefit. When the trigger arrives, run the new path next to the old one, move one environment, Region, or segment at a time starting with non-production, and define the rollback before the change. AWS Cloud WAN policy changes are versioned and applied through a change set, which gives a built-in review point. Use VPC Flow Logs to compare traffic before and after.
+Wait for the trigger, because a two-way door changed early adds operating cost without a benefit. When the trigger arrives, run the new path next to the old one, move one environment, Region, or segment at a time starting with non-production, and define the rollback before the change. AWS Cloud WAN policy changes are versioned: the change set lists the resources a version changes, and [Policy Dry Run](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-policy-dry-run.html) shows its routing impact before you execute it. Use flow logs on the old and new paths (VPC, Transit Gateway, or Cloud WAN Flow Logs) to compare traffic before and after.
 
 A staged change prevents the common failure: a wrong route or security group change that is easy to reverse and still causes an outage, because nobody noticed it for hours. The [AWS Well-Architected Reliability pillar](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/plan-your-network-topology.html) covers change management for network topology.
 

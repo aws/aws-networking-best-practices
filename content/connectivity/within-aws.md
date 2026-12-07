@@ -134,6 +134,17 @@ AWS Cloud WAN supports dual-stack routing. Configure IPv6 alongside IPv4 in your
 
 The AWS Cloud WAN console provides policy versioning and change sets, which is a good starting point. For production networks, go further: store the network policy document in a Git repository, use pull requests for proposed changes, and run validation before applying. AWS Cloud WAN will build the global network once changes are approved and applied, so the review process is your control gate.
 
+Deploy the policy with infrastructure as code (IaC). However, the core network resource in any IaC framework creates and executes a policy version in one step, so it doesn't show the change set or a [Policy Dry Run](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-policy-dry-run.html) before the change goes live. Add both reviews to a pipeline:
+
+1. Create a policy version from the proposed document through the [Network Manager API](https://docs.aws.amazon.com/networkmanager/latest/APIReference/API_PutCoreNetworkPolicy.html), without executing it; the live network doesn't change. Run this from the core network owner's account, because accounts that share the core network through AWS RAM can't run Dry Run.
+2. Read the version's change set (the Regions, segments, and attachment associations it changes), then run Dry Run to see which routes are added, removed, or updated in each segment and edge location.
+3. Attach the change set and Dry Run results to the pull request. Stop for review on removed routes, blackhole routes, overlapping routes, and routes whose outcome Dry Run can't predict.
+4. After approval, confirm the results aren't stale, apply the same document with your IaC tool, and compare the routes before and after with the [GetNetworkRoutes](https://docs.aws.amazon.com/networkmanager/latest/APIReference/API_GetNetworkRoutes.html) API.
+
+Dry Run is advisory: it predicts routes, not whether security groups, network ACLs, or firewalls permit the traffic. Keep one policy change in flight, because a version going live makes the others out of date. Results also go [stale](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-policy-dry-run.html#cloudwan-policy-dry-run-states) when attachments are created or deleted or change the routes they advertise. Those changes, and routing-policy label changes on attachments, don't go through a policy version, so no change set or Dry Run shows them: control them through attachment acceptance and IAM, and check their effect with the GetNetworkRoutes API.
+
+Dry Run can't run on core networks with [unsupported configurations](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-policy-dry-run.html#cloudwan-policy-dry-run-unsupported): 1:1 NAT, routing policies on edge location pairs, an associated Route 53 Global Resolver, or some attachment types. Test those changes on a non-production core network and roll them out in stages.
+
 This approach gives you audit trails, peer review, rollback capability through version control, and the ability to test policy changes in a non-production network before applying to production. It also means your network topology is documented by definition, since the policy *is* the documentation.
 
 #### Enable Cloud WAN Flow Logs from day one
@@ -186,7 +197,9 @@ This approach avoids a disruptive one-step migration and lets you validate the n
 | **AWS Cloud WAN + VPC Peering** | Primary network backbone | Direct low-latency, high-throughput connectivity for specific VPC pairs (for example, database replication) |
 | **AWS Cloud WAN + Route 53 Global Resolver** | Private path and segments that act as DNS access sources | DNS resolution for hybrid and branch clients; see [DNS Architecture](../foundation/dns.md#global-resolver-for-clients-outside-vpcs) |
 
-Global Resolver over Cloud WAN needs core network policy version 2026.10 or later for closest-Region routing. With that version, Cloud WAN breaks ties between equivalent cross-Region routes with a default MED, so if you have not set a routing preference, traffic to a destination with multiple equivalent routes can shift to a different Region once, when the update takes effect. Set the preference with an edge location routing policy before you update. See [policy versions](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-policies-json.html#cloudwan-version-json).
+!!! note "Global Resolver needs policy version 2026.10"
+
+    Closest-Region routing for Global Resolver needs core network [policy version](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-policies-json.html#cloudwan-version-json) 2026.10 or later. That version breaks ties between equivalent cross-Region routes with a default MED, so without a routing preference, traffic to those destinations can shift Region once when the update takes effect. Set the preference with an edge location routing policy before you update. Dry Run supports neither that routing policy nor an associated Global Resolver, so test the update on a non-production core network first.
 
 ### Documentation
 

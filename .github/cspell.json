@@ -26,6 +26,7 @@
     "Palo",
     "QUIC",
     "SIEM",
+    "SPIFFE",
     "Suricata",
     "VIRTUALENV",
     "acl",
