@@ -160,18 +160,16 @@ The typical deployment for inbound inspection places firewall endpoints between 
 
 Two deployment models exist, and the right choice depends on your traffic patterns and operational model:
 
-| Factor | Centralized inspection (shared VPC) | Per-VPC inspection |
+| Factor | Centralized inspection | Per-VPC inspection |
 | --- | --- | --- |
-| **Traffic path** | All traffic routes through a central inspection VPC | Each VPC has its own firewall endpoints |
-| **Mechanism** | Transit Gateway routing or Cloud WAN [service insertion](segmentation.md#service-insertion-for-inter-segment-inspection) directs traffic to the inspection VPC | VPC ingress routing directs traffic to firewall endpoints in each VPC |
+| **Traffic path** | All traffic routes through one central firewall, using Transit Gateway or Cloud WAN | Each VPC has its own firewall endpoints |
+| **Mechanism** | Transit Gateway static routes to a network function attachment (Network Firewall or GWLB), or Cloud WAN [service insertion](segmentation.md#service-insertion-for-inter-segment-inspection) to an inspection VPC | VPC ingress routing directs traffic to firewall endpoints in each VPC |
 | **Cost model** | One set of firewall endpoints + data processing on every flow (Transit Gateway or Cloud WAN both charge per GB) | Firewall endpoint hours per VPC (no transit/core-network data processing) |
-| **Policy management** | Firewall policy managed in the shared inspection VPC; Firewall Manager optional | Same firewall policy deployed across in-scope VPCs through Firewall Manager |
+| **Policy management** | One firewall policy managed in the central networking or security account; Firewall Manager optional | Same firewall policy deployed across in-scope VPCs through Firewall Manager |
 | **Blast radius** | Central firewall misconfiguration affects all VPCs | Per-VPC misconfiguration affects only that workload |
 | **Best for** | Few VPCs with high cross-VPC traffic, or when Transit Gateway or Cloud WAN is already in the path | Many VPCs with independent traffic patterns, or when minimizing data processing cost |
 
-For decentralized per-VPC inspection, use [AWS Firewall Manager](https://docs.aws.amazon.com/waf/latest/developerguide/fms-chapter.html) to define and apply Network Firewall policies centrally across workload VPCs and accounts. This keeps enforcement distributed while preventing policy drift and automatically extends the organization's inspection baseline to new VPCs that come into policy scope.
-
-For centralized inspection, traffic converges on firewall endpoints in a shared inspection VPC through Transit Gateway routing or Cloud WAN service insertion. Because the firewall endpoints are concentrated in one VPC, Firewall Manager is optional: the networking or security team can manage the Network Firewall resources and policy directly, or use Firewall Manager for centralized governance and lifecycle management. Firewall Manager supports both distributed and centralized Network Firewall deployment models; it centralizes management but does not determine where inspection occurs.
+For decentralized per-VPC inspection, use [AWS Firewall Manager](https://docs.aws.amazon.com/waf/latest/developerguide/fms-chapter.html) to define and apply Network Firewall policies centrally across workload VPCs and accounts. This keeps enforcement distributed while preventing policy drift and automatically extends the organization's inspection baseline to new VPCs that come into policy scope. For centralized inspection, Firewall Manager is optional: the networking or security team can manage the firewall and its policy directly, or use Firewall Manager for governance and lifecycle management. Firewall Manager centralizes management in both models; it doesn't determine where inspection occurs.
 
 For most multi-account environments with many workload VPCs, per-VPC inspection managed through Firewall Manager remains the default: it avoids data processing charges on every flow and keeps the blast radius per-workload. Choose centralized inspection when few VPCs carry high cross-VPC traffic, or when Transit Gateway or Cloud WAN is already in the path.
 
@@ -290,7 +288,7 @@ Shield Advanced is **not needed** for workloads where Shield Standard's automati
 | **Security Groups + VPC Lattice** | Per-ENI access control on the target | Service-level authentication and authorization via IAM auth policies | Always — security groups remain active even when Lattice handles service-to-service auth |
 | **AWS WAF + CloudFront** | L7 request inspection, rate limiting, geo-blocking | Global edge distribution, TLS termination, caching, origin isolation via VPC Origins | Every internet-facing L7 workload — AWS WAF at CloudFront inspects before traffic reaches your Region |
 | **AWS WAF + API Gateway** | Request filtering, IP blocking, rate limiting | API management, throttling, request validation, authorization | API-first workloads where API Gateway is the entry point rather than CloudFront |
-| **Network Firewall + Transit Gateway** | Stateful/stateless VPC traffic inspection | Cross-VPC and hybrid routing | Centralized inspection model where all traffic routes through an inspection VPC |
+| **Network Firewall + Transit Gateway** | Stateful/stateless VPC traffic inspection | Cross-VPC and hybrid routing | Centralized inspection with the firewall attached directly to the transit gateway as a network function attachment, with static routes sending traffic to it |
 | **Network Firewall + Cloud WAN** | Stateful/stateless VPC traffic inspection | Cross-segment and inter-Region routing with service insertion defined in the network policy | Centralized inspection on a Cloud WAN core network — route inter-segment traffic through the inspection VPC as a policy change rather than manual route tables |
 | **Network Firewall + VPC ingress routing** | Inbound traffic inspection before it reaches workload subnets | IGW edge route table directs traffic to firewall endpoints | Per-VPC inspection of internet-bound inbound traffic |
 | **Shield Advanced + AWS WAF** | DDoS protection, DRT access, cost protection | Application-layer attack mitigation, automatic rate limiting | Shield Advanced can instruct AWS WAF to deploy emergency rules during an attack via DRT |

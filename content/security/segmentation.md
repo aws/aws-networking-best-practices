@@ -175,7 +175,7 @@ Both provide routing-domain-based segmentation, but they differ in scope and man
 | **Scope** | Global (multi-Region, single policy) | Regional (per-TGW) |
 | **Management** | Declarative network policy | Manual route table configuration per TGW |
 | **Automation** | Tag-based attachment acceptance | Manual or custom automation |
-| **Service insertion** | Built-in policy construct | Manual routing through inspection VPCs |
+| **Service insertion** | Built-in policy construct (inspection VPCs in a network function group) | Static routes to a network function attachment (Network Firewall or GWLB), or to an inspection VPC |
 | **Traffic classification** | Destination-based within a segment | Destination-based, plus optional 5-tuple Policy-Based Routing (source and destination CIDR, port, protocol) |
 | **Cost** | Core network edge + attachment + data processing | TGW attachment + data processing |
 | **Best for** | Organizations with 10+ accounts, multi-Region, or needing centralized governance | Single-Region environments, during migration to Cloud WAN, or when segmentation must key off source, port, or protocol |
@@ -243,7 +243,7 @@ This policy says: "Only the OrderService role in account 111122223333 can POST t
 
 ## Service insertion for inter-segment inspection
 
-When segments need to communicate, you may need to inspect that traffic for threats, compliance, or policy enforcement. AWS Cloud WAN service insertion and Transit Gateway routing both support directing inter-segment traffic through inspection VPCs running AWS Network Firewall or third-party appliances. Service insertion with `send-via` only supports inspection VPCs; an [Amazon VPC SSE connect](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-sse-attachment.html#cloudwan-sse-attachment-limits) attachment can't act as the inspection hop between segments.
+When segments need to communicate, you may need to inspect that traffic for threats, compliance, or policy enforcement. AWS Cloud WAN service insertion directs inter-segment traffic through inspection VPCs running AWS Network Firewall or third-party appliances. Transit Gateway uses static routes to a [network function attachment](../connectivity/within-aws.md#attach-inspection-using-a-network-function-attachment) (Network Firewall or GWLB), or to an inspection VPC. Service insertion with `send-via` only supports inspection VPCs; an [Amazon VPC SSE connect](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-sse-attachment.html#cloudwan-sse-attachment-limits) attachment can't act as the inspection hop between segments.
 
 !!! tip "Container workloads in inspection rules"
     AWS Network Firewall container associations keep a dynamic IP set from Amazon ECS task and Amazon EKS pod lifecycle events, so inter-segment inspection rules can target specific workloads instead of whole segment CIDRs. The association only changes what a rule matches — routing (Cloud WAN service insertion or Transit Gateway) still decides which traffic reaches the firewall. See [Scope egress rules to container workloads](outbound.md#scope-egress-rules-to-container-workloads) for the per-account/Region sharing and the constraints that silently block a match.

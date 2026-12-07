@@ -176,7 +176,7 @@ AWS Cloud WAN integrates directly with existing Transit Gateway deployments thro
 
 1. Create your AWS Cloud WAN core network alongside existing Transit Gateways.
 2. Peer Transit Gateways to AWS Cloud WAN as core network attachments. Over the peering attachment, you can create segmentation by extending Transit Gateway route tables to segments using TGW route table attachments.
-3. If your network requires inspection, we recommend the duplication of your Inspection VPCs: current one connected to the Transit Gateway, and a new one connected to AWS Cloud WAN (pointing to the same firewall solution). Once the Service Insertion rules are applied, *local Transit Gateway traffic* will stay in the Inspection VPC connected to the Transit Gateway, while other traffic will go through the new inspection VPC.
+3. If your network requires inspection, connect an inspection VPC to AWS Cloud WAN, pointing to the same firewall solution. Once the Service Insertion rules are applied, *local Transit Gateway traffic* stays in the existing inspection VPC or [network function attachment](#attach-inspection-using-a-network-function-attachment), while other traffic goes through the new inspection VPC. If the Transit Gateway uses a Network Firewall network function attachment, this requires a new firewall with the same configuration.
 4. Gradually move VPC attachments from Transit Gateway to AWS Cloud WAN. You can create the core network attachment, shift traffic to the new core network attachment, and remove the Transit Gateway attachment when you validate the traffic. If an attachment uses [Transit Gateway 1:1 NAT](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-nat.html), recreate its rules as [Cloud WAN 1:1 NAT](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-nat.html) rules before shifting traffic. Cloud WAN does not support NAT on transit gateway route table attachments.
 5. Decommission Transit Gateways as they become empty.
 
@@ -750,6 +750,21 @@ Apply the controls together:
 | **Policy-Based Routing** | Route tables segment traffic by the attachment it arrives from. When routing must instead differ by source, destination, port, or protocol, use [Policy-Based Routing](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-policy-tables.html) to classify flows onto the same purpose-specific route tables |
 
 Participant accounts can request and delete their VPC attachments, but the Transit Gateway owner controls route-table associations. Use [Organizations SCP guardrails](../security/segmentation.md#use-scps-to-prevent-segmentation-bypass) to keep workload attachment changes inside the approved workflow, and restrict route-table and peering changes in the networking account to its deployment role.
+
+#### Attach inspection using a network function attachment
+
+Make a [network function attachment](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-nf-fw.html) the default for centralized inspection on Transit Gateway. It connects the transit gateway directly to an AWS Network Firewall firewall or to a Gateway Load Balancer endpoint service, and creates the endpoints, with appliance mode on, in the Availability Zones you select. Select every Availability Zone where the transit gateway has attachments to avoid cross-AZ inspection. Without an inspection VPC, there are no endpoint route tables where a missing route can send traffic around the firewall or break the return path. The hourly charge lands on a different account by type: the Network Firewall owner pays for a firewall attachment, and the attachment owner pays for a Gateway Load Balancer attachment and the endpoints it creates ([pricing](https://aws.amazon.com/transit-gateway/pricing/)).
+
+The attachment [accepts only static routes](https://docs.aws.amazon.com/vpc/latest/tgw/route-traffic-nf-attachment.html), so plan two route-table roles: spoke route tables with static default routes to the attachment, and the route table associated with the attachment, with routes back to every workload VPC. In dual-stack networks, add `::/0` next to `0.0.0.0/0`; without it, IPv6 traffic has no path or goes around the firewall.
+
+Keep the inspection VPC when:
+
+* **The Region doesn't support the attachment** ([availability](https://aws.amazon.com/about-aws/whats-new/2026/11/transit-gateway-gwlb-integration/)).
+* **The transit gateway has Encryption Support enabled**, which rejects a Gateway Load Balancer attachment.
+
+Check the [Network Firewall considerations](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tgw-firewall-considerations.html) and the [Gateway Load Balancer prerequisites](https://docs.aws.amazon.com/vpc/latest/tgw/manage-nf-attachment-gwlb.html#prereq-nf-attachment-gwlb) for the rest.
+
+To migrate, create the attachment and move the routes in a maintenance window, because moving traffic to a different firewall path can interrupt in-flight connections. Delete the inspection VPC attachment last: routes still pointing at it go to the `blackhole` state and drop traffic.
 
 #### Deploy in a dedicated networking account and share via AWS RAM
 
