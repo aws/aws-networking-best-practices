@@ -178,9 +178,10 @@ Both provide routing-domain-based segmentation, but they differ in scope and man
 | **Service insertion** | Built-in policy construct (inspection VPCs in a network function group) | Static routes to a network function attachment (Network Firewall or GWLB), or to an inspection VPC |
 | **Traffic classification** | Destination-based within a segment | Destination-based, plus optional 5-tuple Policy-Based Routing (source and destination CIDR, port, protocol) |
 | **Cost** | Core network edge + attachment + data processing | TGW attachment + data processing |
+| **Resource context in firewall rules** | Not available | Network function attachment and a [context store](https://docs.aws.amazon.com/network-manager/latest/tgwnm/context-stores.html) |
 | **Best for** | Organizations with 10+ accounts, multi-Region, or needing centralized governance | Single-Region environments, during migration to Cloud WAN, or when segmentation must key off source, port, or protocol |
 
-For new multi-account deployments, Cloud WAN segments are the recommended approach. For existing Transit Gateway environments, you can peer TGW with Cloud WAN and migrate incrementally (see [Connectivity Within AWS](../connectivity/within-aws.md) for migration guidance).
+For new multi-account deployments, Cloud WAN segments are the recommended approach, unless firewall rules must match on VPCs, subnets, or security groups instead of CIDRs: that needs Transit Gateway. For existing Transit Gateway environments, you can peer TGW with Cloud WAN and migrate incrementally (see [Connectivity Within AWS](../connectivity/within-aws.md) for migration guidance).
 
 ### Cost implications of network segmentation enforcement
 
@@ -246,7 +247,7 @@ This policy says: "Only the OrderService role in account 111122223333 can POST t
 When segments need to communicate, you may need to inspect that traffic for threats, compliance, or policy enforcement. AWS Cloud WAN service insertion directs inter-segment traffic through inspection VPCs running AWS Network Firewall or third-party appliances. Transit Gateway uses static routes to a [network function attachment](../connectivity/within-aws.md#attach-inspection-using-a-network-function-attachment) (Network Firewall or GWLB), or to an inspection VPC. Service insertion with `send-via` only supports inspection VPCs; an [Amazon VPC SSE connect](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-sse-attachment.html#cloudwan-sse-attachment-limits) attachment can't act as the inspection hop between segments.
 
 !!! tip "Container workloads in inspection rules"
-    AWS Network Firewall container associations keep a dynamic IP set from Amazon ECS task and Amazon EKS pod lifecycle events, so inter-segment inspection rules can target specific workloads instead of whole segment CIDRs. The association only changes what a rule matches — routing (Cloud WAN service insertion or Transit Gateway) still decides which traffic reaches the firewall. See [Workload-aware egress](outbound.md#workload-aware-egress) for the per-account/Region sharing and the constraints that silently block a match.
+    AWS Network Firewall container associations keep a dynamic IP set from Amazon ECS task and Amazon EKS pod lifecycle events, so inter-segment inspection rules can target specific workloads instead of whole segment CIDRs. The association only changes what a rule matches — routing (Cloud WAN service insertion or Transit Gateway) still decides which traffic reaches the firewall. See [Scope egress rules to container workloads](outbound.md#scope-egress-rules-to-container-workloads) for the per-account/Region sharing and the constraints that silently block a match. On Transit Gateway, [resource context](#transit-gateway-resource-context-pattern) can target VPCs, subnets, and security groups without that sharing.
 
 ### Cloud WAN service insertion pattern
 
@@ -270,6 +271,10 @@ Define inspection rules in the Cloud WAN network policy to route traffic between
 ```
 
 This forces all traffic from the `production` segment destined for `hybrid` or `shared-services` through the inspection firewall — enforced at the network policy level, not through manual route table manipulation.
+
+### Transit Gateway resource context pattern
+
+On Transit Gateway, a [context store](https://docs.aws.amazon.com/network-manager/latest/tgwnm/context-stores.html) lets inter-segment rules name VPCs, subnets, security groups, and attachments instead of segment CIDRs. It works only for traffic the transit gateway routes to a [network function attachment](../connectivity/within-aws.md#attach-inspection-using-a-network-function-attachment), and traffic within a VPC never reaches the firewall, so put tiers that need a rule between them in separate VPCs. Context covers any resource behind the transit gateway; container associations cover only Amazon ECS tasks and Amazon EKS pods, but work on any firewall path, including Cloud WAN. See [Write firewall rules against resource context on Transit Gateway network function attachments](perimeter-inbound.md#write-firewall-rules-against-resource-context-on-transit-gateway-network-function-attachments) for the failure modes.
 
 ### AWS PrivateLink — segmentation through selective exposure
 
@@ -435,6 +440,14 @@ A common vulnerability: workloads have IPv6 addresses assigned but security grou
     Reference architectures for deploying Network Firewall for inter-segment inspection.
 
     [:octicons-arrow-right-24: Deployment models](https://docs.aws.amazon.com/network-firewall/latest/developerguide/architectures.html)
+
+*   :material-file-document: **Transit Gateway context stores**
+
+    ---
+
+    How a context store shares VPC, subnet, security group, and attachment context with firewalls, and its limits.
+
+    [:octicons-arrow-right-24: Context stores](https://docs.aws.amazon.com/network-manager/latest/tgwnm/context-stores.html)
 
 </div>
 
