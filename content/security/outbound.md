@@ -110,6 +110,28 @@ On a NAT/Proxy firewall, the proxy resolves each destination instead of the clie
 | **Domain-based at DNS (DNS Firewall)** | Low cost, prevents connection before it starts, covers all protocols | Bypassed by hardcoded IPs, DNS-over-HTTPS, or IP-literal URLs |
 | **Domain-based in the data path (Network Firewall, routed or NAT/Proxy)** | Catches connections regardless of how the IP was resolved; with resolved IP validation, covers non-TLS protocols and resists SNI spoofing | Adds inspection cost; URL paths need TLS inspection; NAT/Proxy needs client proxy settings; resolved IP validation needs a dedicated DNS Firewall rule group and zone-aligned routing (see [Roll out resolved IP validation in alert mode](#roll-out-resolved-ip-validation-in-alert-mode)) |
 
+#### Make egress default-deny with a domain allow-list and the server-directed drop default
+
+Make egress default-deny and allow only the domains that workloads need. A list of known-good domains is achievable and stays small. A list of every bad destination is not, and a block list leaves exfiltration to arbitrary new hosts open. Network Firewall domain filtering supplies the enforcement point, but it becomes a default-deny control only when the policy is built the following way.
+
+1. **Use a strict-order policy with the server-directed drop default action.** Set the stateful default actions to Application drop established (server-directed only), and pair it with Application alert established (server-directed only). The server-directed variant holds the decision until the TLS SNI or the HTTP Host header arrives, so the domain allow rules can match, and it passes server-to-client packets such as banners. Without the alert action, default drops aren't logged, so you can't tell what the policy blocked. Plain Drop established is the simpler alternative, which the [documentation](https://docs.aws.amazon.com/network-firewall/latest/developerguide/suricata-rule-evaluation-order.html) recommends for strict-order domain list rule groups. **Don't use Drop all.** It drops the TCP handshake before the SNI arrives, so no domain allow rule ever matches and allowed domains time out.
+2. **Allow the required domains on both `tls.sni` and `http.host`.** Build the first list from [traffic analysis mode](https://docs.aws.amazon.com/network-firewall/latest/developerguide/reporting.html), which reports the HTTP and HTTPS domains that workloads reached, and deploy the rules in alert mode before you enforce them. Review the observed domains against what each team says it needs, because the observed list includes whatever an existing compromise already contacts.
+3. **Add resolved IP validation with resolved-domain rules.** An allowed name in the SNI doesn't guarantee that the client connects to that name's address. [Resolved IP validation](https://docs.aws.amazon.com/network-firewall/latest/developerguide/route53-resolved-ip-validation.html) checks that the destination IP address was returned by Route 53 Resolver, so an allowed name can't reach an address that the Resolver never returned, and it works without TLS inspection. Validation is scoped to the Availability Zone, and only a firewall attached natively to a transit gateway carries the client's zone, so a centralized design needs that attachment type or a distributed firewall in each VPC. A self-managed inspection VPC behind a VPC attachment fails validation when a connection crosses zones. The documentation names no other centralized option, so check support in the AWS documentation before you rely on AWS Cloud WAN service insertion for this control. See [Roll out resolved IP validation in alert mode](#roll-out-resolved-ip-validation-in-alert-mode).
+4. **Keep DNS Firewall as the first and cheapest layer, but never the only one.** Hardcoded IP addresses and DNS over HTTPS bypass it. Network Firewall is the enforcement layer behind it.
+5. **Add egress TLS inspection with Suricata content rules only for traffic that needs content-level control**, and use VPC endpoints and data perimeters for AWS service traffic.
+
+| Alternative | Why it isn't the default |
+| --- | --- |
+| **Block list of known-bad domains** | Can't keep up with new destinations, and leaves exfiltration to arbitrary hosts open |
+| **DNS Firewall only** | Cheap and broad, but clients with hardcoded IP addresses or DNS over HTTPS bypass it |
+| **SNI-only allow-listing** | A client can send an allowed name in the SNI and connect to a different address; resolved IP validation closes this without decryption |
+| **Content inspection as the primary control** | Network Firewall has no native classifier-based data loss prevention, so content rules complement destination allow-listing and don't replace it |
+| **Drop all as the default action** | Drops the handshake before the SNI arrives, so allow rules never match |
+
+Both address families need the same policy. The domain rules match on names and apply to IPv4 and IPv6 traffic alike, but a centralized NAT/Proxy design uses IPv4 NAT, so confirm that IPv6 traffic reaches a firewall endpoint too (see [Understand that there is no managed NAT66](#understand-that-there-is-no-managed-nat66)).
+
+***Key insight:*** *Destination allow-listing with a default-deny policy is the primary egress control. DNS Firewall, resolved IP validation, and selective content inspection each cover a gap that the allow-list leaves, and none of them replaces it.*
+
 #### Roll out resolved IP validation in alert mode
 
 When enforced, resolved IP validation blocks connections to any IP address that Route 53 Resolver didn't return, including legitimate ones. Check these before you enforce it:
