@@ -319,7 +319,7 @@ DNS Firewall is **not sufficient alone** when:
 * Domain filtering via SNI, or via resolved IP validation for non-TLS protocols, is needed as a backstop to DNS Firewall
 * Egress policy must differ between Amazon ECS or Amazon EKS workloads that share a VPC or subnet (use container associations)
 * You're replacing a self-hosted Squid or other forward-proxy fleet (use a NAT/Proxy firewall). The proxy hostname resolves only to the firewall endpoint in the client's own Availability Zone, with no failover, so run the firewall in every Availability Zone that has clients
-* Centralized IPv4 egress must serve VPCs with overlapping CIDRs through one set of egress IP addresses (use a NAT/Proxy firewall). Its NAT gateways use IPv4 addresses, so IPv6 still exits each VPC through its egress-only internet gateway (see [Understand that there is no managed NAT66](#understand-that-there-is-no-managed-nat66))
+* Centralized IPv4 egress must serve VPCs with overlapping CIDRs through one set of egress IP addresses (use a NAT/Proxy firewall). Its NAT gateways use IPv4 addresses, so IPv6 still exits each VPC through its egress-only internet gateway (see [Understand that there is no managed NAT66](#understand-that-there-is-no-managed-nat66)) For the full NAT comparison, see [Choose a NAT option by traffic pattern](../connectivity/internet.md#choose-a-nat-option-by-traffic-pattern).
 
 Network Firewall is **not the right choice** when:
 
