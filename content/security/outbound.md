@@ -162,7 +162,7 @@ TLS inspection decrypts outbound traffic so that Network Firewall can match on w
 
 Network Firewall filters on the TLS SNI without decrypting the connection, so a default-deny policy that allows named domains works on encrypted traffic as it is. Destination allow-listing with default-deny is the primary egress control, and it covers most egress requirements. Pair it with [DNS Firewall](#use-dns-firewall-in-allow-list-mode-for-sensitive-workloads) and [resolved IP validation](#roll-out-resolved-ip-validation-in-alert-mode), so that a client can't send an allowed SNI to an unapproved IP address.
 
-Don't treat content inspection as the main egress control. Network Firewall has no native classifier-based data loss prevention. The controls that exist are default-deny allow-listing, resolved IP validation, selective TLS inspection with Suricata content rules, DNS Firewall, and [data perimeters](https://docs.aws.amazon.com/whitepapers/latest/building-a-data-perimeter-on-aws/building-a-data-perimeter-on-aws.html) for AWS service traffic. A design that relies on payload matching, or on SNI allow-listing without resolved IP validation, is missing parts of this layering.
+Don't treat content inspection as the main egress control. The Network Firewall documentation describes no classifier-based data loss prevention feature. The layered controls available are default-deny allow-listing, resolved IP validation, selective TLS inspection with Suricata content rules, DNS Firewall, and [data perimeters](https://docs.aws.amazon.com/whitepapers/latest/building-a-data-perimeter-on-aws/building-a-data-perimeter-on-aws.html) for AWS service traffic. A design that relies on payload matching, or on SNI allow-listing without resolved IP validation, is missing parts of this layering.
 
 #### Decrypt only the flows that need content inspection
 
@@ -367,7 +367,7 @@ Network Firewall is **not the right choice** when:
 Egress TLS inspection is **not the right choice** when:
 
 * Domain allow-listing on the SNI with default-deny, DNS Firewall, and resolved IP validation already meet the requirement (the default)
-* Clients pin certificates, use mutual TLS, or use Encrypted Client Hello, because their connections can't be inspected and break if they're in scope
+* Clients pin certificates, use mutual TLS, or use Encrypted Client Hello. The firewall terminates the client's TLS connection and presents its own certificate, so test pinned and mutual TLS clients before you put them in scope, and keep Encrypted Client Hello clients out, because the firewall doesn't support them
 * You would apply it to all outbound traffic with a catch-all scope instead of the specific flows that need it
 
 **VPC Endpoints** are the right choice when:
