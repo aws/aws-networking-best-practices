@@ -195,6 +195,29 @@ This separation is about inspection behavior and rule design, not standard traff
 
 Gateway Load Balancer transparently inserts third-party firewall appliances (Palo Alto Networks, Fortinet, Check Point, Cisco) into the VPC traffic path using GENEVE encapsulation. The appliances see the original packet headers (source IP, destination IP, protocol) without NAT, inspect or modify the traffic, and return it to the GWLB for forwarding. This is the right choice when your organization has existing vendor relationships, compliance requirements that mandate a specific product, or needs capabilities that Network Firewall does not provide (advanced threat intelligence feeds, application-ID-based policies, unified management with on-premises firewalls).
 
+#### Move from a firewall appliance fleet to Network Firewall, or stay
+
+Decide on the capabilities the current policy needs, not on the product. A team that already runs a third-party firewall fleet behind Gateway Load Balancer (GWLB) has three common failure points: assuming that the policy converts one-to-one, moving every VPC at once, and losing inspection coverage without noticing. This guidance is vendor-neutral.
+
+| Decision factor | Stay on GWLB with the appliances | Move to Network Firewall |
+| --- | --- | --- |
+| **Required capabilities** | The policy relies on a capability that Network Firewall doesn't provide, such as application identification, URL categories, a specific threat feed, or a decryption model | Every capability the policy relies on has an equivalent in Network Firewall, including its [Next Generation policy](https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-policy-versions.html) |
+| **Management** | Policy is managed in the vendor's central console across on-premises and AWS, and that consistency is a requirement | Policy is managed per firewall with AWS tooling and [Firewall Manager](#use-firewall-manager-as-the-single-pane-for-cross-account-perimeter-policy) |
+| **Operating model** | Your team has the vendor skills and runs the fleet well | You want AWS to run the data plane, with no instance patching, scaling, or appliance licensing |
+| **Cost** | Appliance licensing and fleet cost are lower than the replacement for your traffic mix | Endpoint-hour and per-GB charges are lower than licensing plus fleet cost for your traffic mix |
+
+Work through the decision in this order:
+
+1. **List the required capabilities.** Take them from what the current policy uses, such as application identification, URL categories, threat feeds, decryption, and central management, and check each against Network Firewall and its Next Generation policy. A required capability that has no equivalent is the reason to stay on GWLB. A capability that nobody uses isn't a reason to stay.
+2. **Treat policy translation as design work, not a conversion.** Vendor rule bases are built around constructs such as zones, application identifiers, and user identity that have no one-to-one mapping to Network Firewall rules. Use the hit counts and traffic logs from the current fleet to find the rules that carry traffic, retire the rest instead of porting them, and rebuild the allow-list around domains and Suricata-compatible rules as described in [Outbound Controls](outbound.md#make-egress-default-deny-with-a-domain-allow-list-and-the-server-directed-drop-default). Rule order and default actions behave differently in Network Firewall, so test them as new rules.
+3. **Compare the operating model and the cost.** Model appliance licensing, instance and GWLB endpoint costs, and fleet operations against Network Firewall endpoint hours and per-GB processing for the paths you would inspect. See [Cost implications](#cost-implications). Count only the traffic that needs inspection, because the same trust-boundary scoping applies to both designs.
+4. **Migrate in stages.** Run Network Firewall in alert mode first on a pilot VPC, and compare its alerts with what the appliances block. Then move one VPC or segment at a time by changing its route tables, and keep rollback as a route table change back to the GWLB endpoint. Schedule each move in a change window, because the two stateful engines don't share connection state and connections that are open during the change reset. Keep the appliances and their licenses until the last segment has run on Network Firewall long enough to cover your traffic cycles.
+5. **Keep logging and security monitoring working.** Network Firewall logs have their own format and destinations, so map the fields your SIEM parsers and alerts use before the first move, and send both log streams to the SIEM during the transition. A migration that silently breaks log ingestion also breaks the detections that depend on it.
+
+Confirm that the new design inspects both address families as the fleet did. A fleet that inspects IPv6 and a firewall that doesn't, or the reverse, leaves one family without inspection after the move.
+
+***Key insight:*** *Move to Network Firewall when every capability your policy actually uses has an equivalent, and stay on GWLB when one doesn't. Either way, translate the policy, migrate one segment at a time, and keep rollback as a route table change.*
+
 #### Deploy GWLB endpoints in the same pattern as Network Firewall endpoints
 
 The VPC routing integration is identical: GWLB endpoints sit in dedicated subnets, and VPC route tables direct traffic through them. The difference is that GWLB forwards traffic to a target group of appliance instances (which you manage) rather than to an AWS-managed inspection engine. This means you own the appliance fleet's availability, patching, scaling, and licensing — operational overhead that Network Firewall eliminates.
