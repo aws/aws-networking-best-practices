@@ -270,6 +270,34 @@ Firewall Manager's priority ordering makes this layering work: central baseline 
 
 The block-all rule in allow-list mode must have a higher priority number than every allow rule, including the allow rules that application teams add, or it blocks them. In a [Firewall Manager DNS Firewall policy](https://docs.aws.amazon.com/waf/latest/developerguide/dns-firewall-policies.html), put threat blocks in a first rule group and the block-all rule in a last rule group: first rule groups run before the rule groups that account owners associate, and last rule groups run after them, so application-team allow rules always run in between. A last rule group cannot be moved ahead of other groups, so it cannot hold threat rules that must run before the allow list. When rule groups arrive through different Profiles, priority within one Profile does not order a group against a group in another Profile. See [Build the allow list with an Automated Allowlist rule](#build-the-allow-list-with-an-automated-allowlist-rule) for the ordering.
 
+### Rule rollout and audit evidence
+
+#### Roll out new blocking rules in a non-enforcing action first
+
+Deploy every new blocking rule in its non-enforcing action, and change it to enforce only after the logs show it is safe. Egress deny rules that go straight to drop break dependencies that nobody documented, such as package repositories, SaaS APIs, and certificate revocation endpoints, and the outage appears in production because the rule worked as written. AWS WAF already follows this discipline in [Start with AWS Managed Rule Groups, then layer custom rules](perimeter-inbound.md#start-with-aws-managed-rule-groups-then-layer-custom-rules). The same applies to Network Firewall and DNS Firewall.
+
+| Control | Non-enforcing action | What to review during the window | Then enforce by |
+| --- | --- | --- | --- |
+| **AWS WAF** | Count | AWS WAF logs | Changing the rule action to block |
+| **Network Firewall stateful rules** | The alert action on your own rules; the [drop-to-alert override](https://docs.aws.amazon.com/network-firewall/latest/APIReference/API_StatefulRuleGroupOverride.html) on managed rule groups; [monitor mode](https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-policy-v2-policy-mode.html) for a whole Next Generation policy | Alert logs and flow logs | Changing the action to drop, after adding the legitimate destinations to the allow list |
+| **DNS Firewall** | The Alert action, which allows the query and logs it | [Resolver query logs](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-query-logs.html) | Changing the action to Block |
+
+These conditions decide whether the window produces usable evidence:
+
+* **Enable the logs before the window starts.** DNS Firewall alerts appear only in Resolver query logs, and Network Firewall alerts appear only when alert logging is configured. A window without logs shows nothing, and silence reads as safety.
+* **Size the window to your traffic cycles.** Cover month-end jobs, patch windows, and other periodic dependencies. One to two weeks is a reasonable default, and a weekly or monthly job can need longer.
+* **Test in production traffic, not only in staging.** Staging rarely reproduces production egress patterns, so it misses real destinations.
+* **Know what monitor mode still enforces.** Monitor mode on a Next Generation policy doesn't drop traffic for your rules, but certificate revocation checks with a Drop or Reject action, resolved IP validation with its configured action, and TLS connections with a missing or mismatched server name still block. See [Roll out resolved IP validation in alert mode](#roll-out-resolved-ip-validation-in-alert-mode).
+* **Keep the rollback to one change.** Define the action as a single value in infrastructure as code, so reverting a rule that breaks a dependency is a one-line change that goes through the normal pipeline.
+
+Rules that respond to an active incident or a confirmed threat are the exception: enforce them immediately and review the logs afterward.
+
+#### Keep the observation logs as audit evidence
+
+The alert and flow logs from the window show which traffic the rule would have blocked, and the approval to enforce is the decision those logs justify. Store them in Amazon S3 for at least the window and for the retention period that your compliance requirements set, with the change record that approves enforcement. Teams that discard these logs cannot show an auditor what a blocking rule had been tested against. Logs carry their own storage and processing cost, so set a lifecycle policy on the bucket and keep only the fields and flows that the review needs.
+
+***Key insight:*** *Every new blocking rule starts in a non-enforcing action. The logs from that window are both the test result and the evidence that justified enforcement.*
+
 ### IPv6 egress security
 
 #### Apply security group outbound rules for IPv6 traffic
