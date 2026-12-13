@@ -226,7 +226,7 @@ A data perimeter is a set of preventive guardrails that allow access only when t
 | --- | --- | --- |
 | **Only trusted identities use your network** | `aws:PrincipalOrgID` | VPC endpoint policies on your network; resource control policies (RCPs) on your resources |
 | **Only your resources are reachable from your network** | `aws:ResourceOrgID` | VPC endpoint policies, and service control policies (SCPs) on your principals |
-| **Your resources are reachable only from your network** | `aws:SourceVpce` or `aws:SourceVpc`, and `aws:SourceIp` for on-premises ranges | Resource policies such as bucket policies on individual resources; RCPs across the organization |
+| **Your resources are reachable only from your network** | `aws:SourceVpce` or `aws:SourceVpc`, and `aws:SourceIp` for on-premises ranges | Resource policies such as bucket policies on individual resources; RCPs on your resources and SCPs on your principals across the organization |
 
 Enforce the third objective on the resource, because no policy on your network can stop a request that never uses your network. A bucket policy that denies requests not arriving through your VPC endpoints protects one bucket; an RCP applies the same condition to every supported resource in the organization, and SCPs apply the network condition to your own principals. Prefer the organization-wide policy types where they are available, and use bucket policies for the exceptions that need their own rules.
 
@@ -241,7 +241,7 @@ Extend the pattern to interface endpoints for AWS APIs such as AWS Key Managemen
 
 Roll out deny policies in stages. First audit with AWS CloudTrail, which records the endpoint that each API call used, and with VPC Flow Logs, which show API traffic that bypasses your endpoints through the NAT gateway. Then enforce in a test account that runs your real workloads, and only then move the policy to production organizational units. Validate the policies with IAM Access Analyzer before you attach them. An untested deny at the organization root is an outage for every account.
 
-The perimeter complements DNS Firewall and Network Firewall and doesn't replace them. It decides who may call which AWS resource from which network, but it has no view of traffic to non-AWS destinations or of API calls that skip your endpoints. DNS Firewall and Network Firewall control where traffic can go. For AWS service traffic, policy-based control costs less and fails less often than content inspection: endpoint policies, SCPs, and RCPs add no per-GB processing charge, while inspecting the same traffic in Network Firewall bills per GB processed.
+The perimeter complements DNS Firewall and Network Firewall and doesn't replace them. It decides who may call which AWS resource from which network, but it has no view of traffic to non-AWS destinations or of API calls that skip your endpoints. DNS Firewall and Network Firewall control where traffic can go. For AWS service traffic, policy-based control costs less than content inspection: endpoint policies, SCPs, and RCPs add no per-GB processing charge, while inspecting the same traffic in Network Firewall bills per GB processed.
 
 ***Key insight:*** *A data perimeter has three sides: trusted identities, trusted resources, and expected networks. Endpoint policies cover two of them at your network edge, and resource-side policies are the only way to cover the third.*
 
