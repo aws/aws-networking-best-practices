@@ -562,6 +562,35 @@ Give each resource configuration a custom domain name from a namespace the provi
 * **Keep private DNS narrow.** A managed zone answers for every name under its domain, so a zone for a broad parent domain stops other names under it from resolving. Keep the default of managing zones only for verified domains. For a group configuration with specified domains, include a wildcard for the group domain, or VPC Lattice creates no records for the group.
 * **Treat private DNS changes as a reconnect.** Changes to private DNS settings apply only to resource configurations connected afterward. Configurations that are already connected keep their old behavior until they are reconnected, which interrupts them. An endpoint for a single resource configuration has to be recreated. Before turning private DNS on later, enable the VPC's DNS hostnames and DNS resolution attributes. The update doesn't check them, so names stay unresolvable until both are on.
 
+#### Reach private MCP servers and internal APIs from Amazon Bedrock AgentCore Gateway
+
+Amazon Bedrock AgentCore Gateway reaches private Model Context Protocol (MCP) servers and internal REST APIs through VPC Lattice when you configure a `privateEndpoint` on the gateway target. Traffic stays private through a resource gateway and resource configuration, so you don't need VPC peering, AWS Transit Gateway, or a public proxy to reach the backend, and private MCP isn't an unsupported pattern. See [VPC egress for Gateway targets](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-vpc-egress.html) and [Connect to private resources in your VPC using VPC Lattice](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/vpc-egress-private-endpoints.html).
+
+Choose the mode by who must own the VPC Lattice resources and where the backend lives:
+
+| Dimension | Managed VPC resources | Self-managed Lattice resources |
+| --- | --- | --- |
+| **What you provide** | VPC, subnets, and optional security groups. AgentCore creates the resource gateway and resource configuration | You create the resource gateway and resource configuration and pass the resource configuration ID to the target |
+| **Cross-account backends** | Not supported. Use VPC peering, Transit Gateway, or AWS Cloud WAN | Supported by sharing the resource configuration through AWS RAM |
+| **Visibility and revocation** | The only resource in your account is a read-only resource gateway that you can't configure | You see which backends are connected, who has access, and you can revoke each backend separately |
+| **Choose it when** | The backend is in the same account and you want the simplest setup | You need visibility, per-backend revocation, shared resource configurations, or cross-account sharing |
+
+Several design decisions apply in both modes:
+
+* **Use a routing domain to consolidate.** A `routingDomain` routes traffic through an intermediate VPC endpoint or internal load balancer while the request keeps the backend's real domain as the TLS server name. Use it to put several backends behind one entry point, such as a private API Gateway through its VPC endpoint, so that you operate fewer resource configurations.
+* **Plan certificate trust.** By default the gateway trusts only certificates from public certificate authorities. For a private certificate authority, configure the gateway to trust that CA directly, or front the server with an internal Application Load Balancer that uses a public ACM certificate. Monitor the expiry of the CA certificates that you register.
+* **Keep identity providers private too.** If the OAuth identity provider runs in your VPC, use the private identity provider support so that token traffic doesn't leave the private path.
+* **Scope security groups to the backend port.** Allow only the port that the backend listens on, usually TCP 443, on the resource gateway's security group. The resource gateway is a network entry point into the VPC, so a broad rule extends reach beyond the one backend.
+* **Plan addresses and Availability Zones.** The resource gateway consumes an IP address in each subnet that you specify, so reserve space for it. In managed mode, subnets must be in Availability Zones that AgentCore Gateway supports, which you identify by Availability Zone ID because names map differently per account. Choose the IPv4 or IPv6 address type for the resource configuration deliberately, and test the backend over the family that you choose.
+* **Set DNS TTLs for rolling deployments.** VPC Lattice routes by IP address, so a backend whose addresses change during a deployment needs DNS TTLs short enough that the change doesn't break connectivity.
+* **Authenticate inbound requests.** A target with a `privateEndpoint` can't use `NO_AUTH` as the inbound authorizer unless an interceptor Lambda function is configured on the gateway.
+
+Know the target limits before you design around private targets. A `privateEndpoint` applies to one domain in an OpenAPI schema, so a schema that references several domains with different private backends needs an AWS Support request for per-domain overrides. Smithy targets need an AWS Support case. A private API Gateway isn't supported natively, so export it as an OpenAPI schema and use a routing domain that points to its VPC endpoint.
+
+The alternatives each cost more. VPC peering or Transit Gateway to a proxy widens reach to the whole VPC and needs non-overlapping CIDRs. A public MCP endpoint with IP allow-lists keeps traffic on the internet path and adds compliance scope. An AWS PrivateLink endpoint service with a Network Load Balancer works, but adds a load balancer to operate, and [VPC Resources replace that pattern](#how-vpc-lattice-relates-to-aws-privatelink) in most cases. For the service-side view of the same pattern, see [Cross-VPC and cross-account service access](../application-networking/service-to-service.md#cross-vpc-and-cross-account-service-access). More patterns are in the [AWS blog post on private connectivity for AgentCore Gateway targets](https://aws.amazon.com/blogs/networking-and-content-delivery/private-connectivity-patterns-for-amazon-bedrock-agentcore-gateway-targets/).
+
+***Key insight:*** *Configure a `privateEndpoint` on the AgentCore Gateway target to keep MCP and API traffic private. Use managed mode for same-account backends and self-managed mode when you need visibility, per-backend revocation, or cross-account sharing.*
+
 #### Plan for IPv6 from the start
 
 Create resource gateways as dual-stack. The address type can't be updated after creation, so adding IPv6 later means recreating the gateway. Dual-stack also avoids the limits of an IPv6-only gateway: it requires IPv6-only subnets and a resource with an IPv6 address, and it can't use `IN_VPC` as its *DNS resolution setting*, which domain-name targets in a Route 53 private hosted zone or on a private DNS server need. A dual-stack gateway reaches either an IPv4 or an IPv6 resource, as long as its subnets have both address ranges. With any address type, domain-name targets that resolve to public IPv6 addresses aren't supported.
@@ -633,6 +662,7 @@ With a single service network association, the consumer reaches all three. The c
 | **VPC Resources + Transit Gateway** | Exposure of specific resources to consumers without requiring TGW attachments on every consumer VPC | Hub-and-spoke routing for VPCs that need full network-level connectivity |
 | **VPC Resources + PrivateLink** | Private access to your TCP resources with IAM auth policies and access logs, no NLB required | Interface and gateway endpoints for AWS services |
 | **VPC Resources + Direct Connect / VPN** | Exposure of on-premises resources to AWS consumers through a provider VPC, without extending hybrid connectivity to each consumer VPC | Hybrid connectivity terminating in the provider VPC |
+| **VPC Resources + Amazon Bedrock AgentCore Gateway** | Private access from agent gateway targets to MCP servers and internal APIs, with the resource gateway as the only entry point into the VPC | The agent runtime, tool authorization, and the OAuth identity provider |
 
 ### Documentation
 
@@ -685,6 +715,14 @@ With a single service network association, the consumer reaches all three. The c
     How tunnel endpoints work for CIDR-range configurations, including GENEVE encapsulation requirements, DNS resolution through the tunnel, and Availability Zone placement.
 
     [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-access-cidr-ranges.html)
+
+*   :material-file-document: **AgentCore Gateway VPC egress**
+
+    ---
+
+    How Gateway targets reach private MCP servers and internal APIs through VPC Lattice, including managed and self-managed modes, routing domains, and private certificate authorities.
+
+    [:octicons-arrow-right-24: VPC egress for Gateway targets](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-vpc-egress.html)
 
 </div>
 
