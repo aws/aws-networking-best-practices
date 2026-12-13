@@ -682,7 +682,7 @@ Use this when AWS Interconnect isn't available and the workload can tolerate int
 
 ## Connecting AWS partitions
 
-An AWS partition, such as the AWS European Sovereign Cloud (`aws-eusc`), is separate from the commercial `aws` partition in its control plane, IAM, billing, and service endpoints. VPC peering, Transit Gateway peering, AWS Cloud WAN, AWS RAM sharing, and Amazon S3 replication don't cross the boundary, so connecting a workload in one partition to another is a hybrid-style design, not a cross-Region one. For the partition model and the per-partition design decisions, see [AWS partitions and the AWS European Sovereign Cloud](../foundation/regions-azs.md#aws-partitions-and-the-aws-european-sovereign-cloud).
+An AWS partition, such as the AWS European Sovereign Cloud (`aws-eusc`), is separate from the commercial `aws` partition in its control plane, IAM, billing, and service endpoints. VPC peering, Transit Gateway peering, AWS RAM sharing, and Amazon S3 replication don't cross the boundary, so connecting a workload in one partition to another is a hybrid-style design, not a cross-Region one. For the partition model and the per-partition design decisions, see [AWS partitions and the AWS European Sovereign Cloud](../foundation/regions-azs.md#aws-partitions-and-the-aws-european-sovereign-cloud).
 
 ### Connect AWS partitions at the network or API layer
 
@@ -694,11 +694,41 @@ When a workload must reach the other partition, bridge only at the network or AP
 | --- | --- | --- |
 | **Application-layer TLS over the internet** | API traffic between workloads that can terminate TLS themselves. This is the simplest to operate | Traffic uses the internet path, so it isn't private |
 | **Site-to-Site VPN between partitions** | The application can't terminate TLS itself, or you need an encrypted private overlay, and you accept internet path variability | Throughput and latency are unpredictable, and you operate the tunnel endpoints on both sides |
-| **Direct Connect through on-premises or partner points of presence** | Traffic must stay private and predictable | Needs a connection in each partition and a routed path between them, and costs more than the other options |
+| **Direct Connect through on-premises or partner points of presence** | Traffic must stay private and predictable | Needs a connection in each partition and a routed path between them, with the connection and provider charges that come with it |
 
 Use separate credentials per partition, because cross-partition IAM trust doesn't exist. Don't design a cross-partition role assumption, and don't treat the sovereign partition as one more Region in an existing Cloud WAN or Transit Gateway design. Address both IPv4 and IPv6 consistently in each partition, and avoid overlapping prefixes between partitions, because the two networks meet only at on-premises routers or the internet. For API traffic, see the [connectivity patterns between the AWS European Sovereign Cloud and the commercial partition](https://builder.aws.com/content/39IQ7P5k9lFISRIcglYzdSbSHJU/connectivity-patterns-between-aws-european-sovereign-cloud-and-aws-commercial-partition).
 
 ***Key insight:*** *Partitions share no hubs, hybrid connections, or logging. Provision each in every partition, and join the partitions only at the network or API layer with separate credentials.*
+
+### Documentation
+
+<div class="grid cards" markdown>
+
+*   :material-post: **Architecting a secure landing zone in the AWS European Sovereign Cloud**
+
+    ---
+
+    The partition boundary, what doesn't cross it, and how to terminate Direct Connect inside the sovereign partition.
+
+    [:octicons-arrow-right-24: AWS Security Blog](https://aws.amazon.com/blogs/security/architecting-a-secure-landing-zone-in-the-aws-european-sovereign-cloud)
+
+*   :material-post: **Sovereign failover design using the AWS European Sovereign Cloud**
+
+    ---
+
+    Cross-partition architectures and the three documented ways to connect partitions.
+
+    [:octicons-arrow-right-24: AWS Architecture Blog](https://aws.amazon.com/blogs/architecture/sovereign-failover-design-for-digital-sovereignty-using-the-aws-european-sovereign-cloud)
+
+*   :material-file-document: **Overview of the AWS European Sovereign Cloud**
+
+    ---
+
+    Design approach and service scope of the sovereign partition.
+
+    [:octicons-arrow-right-24: Whitepaper](https://docs.aws.amazon.com/whitepapers/latest/overview-aws-european-sovereign-cloud/design-approach.html)
+
+</div>
 
 ## Building your hybrid and multi-cloud stack
 
