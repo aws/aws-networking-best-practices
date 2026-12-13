@@ -131,7 +131,7 @@ ALB terminates TLS using certificates managed by [AWS Certificate Manager](https
 
 Load balancers scale automatically, but for a planned, short, high-traffic event, such as a launch, a sale, or a migration to a new load balancer, waiting for scaling to catch up is the risk. For those events, use load balancer capacity unit (LCU) reservations on an ALB or an NLB. A reservation sets a static minimum capacity, and the load balancer still scales above it. The [ALB](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/capacity-unit-reservation.html) and [NLB](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/capacity-unit-reservation.html) documentation describe four situations for it: an upcoming event with a sudden, unusual spike, unpredictable spiky traffic for a short period, an onboarding or migration that must start at high capacity at a specific time, and a migration between load balancers where the destination must match the scale of the source.
 
-Treat a reservation as a per-event decision, not a default. It is a cost you hold for as long as the reservation exists, and it follows the [two-way door rule](../decision-framework.md): decide at the trigger and release it afterward. Size it from the observed peak consumption of a comparable earlier event or from a load test. Use the peak capacity metric for the ALB, because it accounts for the peaks that the load balancer must scale across every dimension, and the processed-bytes metric for the NLB. Don't size it from average consumption or billing metrics. Check the minimum reservation, the Regions that support it, and the account quotas in the documentation, because they differ between the ALB and the NLB and change over time.
+Treat a reservation as a per-event decision, not a default. It is a cost you hold for as long as the reservation exists, and it follows the [two-way door rule](../decision-framework.md): decide at the trigger and release it afterward. Size it from the observed peak consumption of a comparable earlier event or from a load test. Use the peak capacity metric for the ALB, because it accounts for the peaks that the load balancer must scale across every dimension, and the processed-bytes metric for the NLB. Don't size it from average consumption, and on an ALB don't use the consumed-LCU billing metric, which doesn't capture scaling peaks. Check the minimum reservation, the Regions that support it, and the account quotas in the documentation, because they differ between the ALB and the NLB and change over time.
 
 A reservation fixes one part of the path, and the rest of it can still fail:
 
@@ -140,7 +140,7 @@ A reservation fixes one part of the path, and the rest of it can still fail:
 * **Layers in front.** Check CloudFront, AWS WAF, and any other layer in the path for limits that the event can reach before the load balancer does.
 * **Validation.** Load test the whole path at the expected peak before the event.
 
-Rely on automatic scaling alone when traffic grows gradually and no event has a hard start time. Contacting AWS Support before an event is the alternative, but a reservation is the self-service control and doesn't depend on a ticket. See [Application Load Balancer pricing](https://aws.amazon.com/elasticloadbalancing/pricing/) for how reserved capacity is billed.
+Rely on automatic scaling alone when traffic grows gradually and no event has a hard start time. Contacting AWS Support before an event is the alternative, but a reservation is the self-service control and doesn't depend on a ticket. See [Elastic Load Balancing pricing](https://aws.amazon.com/elasticloadbalancing/pricing/) for how reserved capacity is billed.
 
 ***Key insight:*** *Reserve capacity for an event that has a known start and a known peak, size it from measured data, release it afterward, and prepare the subnets, targets, and upstream layers as well.*
 
@@ -309,6 +309,10 @@ NLB's Availability Zone behavior is more nuanced than ALB's because cross-zone l
 * **Enable [zonal shift](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/zonal-shift.html) through Amazon Application Recovery Controller** (ARC) for production NLBs. An operator-triggered zonal shift removes the impaired AZ's IP from DNS so new connections go to healthy Availability Zones (existing connections drain as they close). Configure `zonal autoshift` for AWS-triggered activation when AWS-internal telemetry detects an Availability Zone impairment; it requires a weekly practice-run configuration so the application is validated to run cleanly without one Availability Zone before a real shift fires.
 
 * **Alarm on the `ZonalHealthStatus` CloudWatch metric**. NLB removes a zone's DNS record when the zone fails its zonal health check (no healthy targets, configured minimum not met, or an active zonal shift). Catching this early prevents zonal trouble from turning into customer-facing failure.
+
+#### Reserve capacity for planned traffic events
+
+An NLB also supports capacity reservations for a planned, high-traffic event or a migration that must start at high capacity. Size it from the observed maximum per-minute throughput, treat it as a per-event decision, and prepare the rest of the path as described in [Plan capacity for known traffic events with capacity reservations](#plan-capacity-for-known-traffic-events-with-capacity-reservations).
 
 #### Be deliberate about client IP preservation
 
