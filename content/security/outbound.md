@@ -212,6 +212,54 @@ VPC endpoint policies control *what* you can do through the endpoint (which buck
 
 ***Key insight:*** *Data exfiltration prevention requires controls at multiple layers — DNS resolution, network path, and API authorization. No single service covers all vectors.*
 
+### TLS inspection certificates
+
+Egress TLS inspection depends on a certificate design that is hard to change after rollout. Network Firewall terminates the client's TLS connection, inspects the decrypted traffic, and re-encrypts it with a certificate that it generates from your CA certificate, so every client in scope must trust that CA. Domain filtering on the SNI works without decryption and remains the default wherever it meets the requirement, so settle that question before you design certificates. Decrypting traffic that only needed domain filtering adds a CA to manage, a trust-store rollout, and new failure modes for no gain.
+
+#### Design the TLS inspection certificates
+
+For outbound inspection, import a CA certificate with its private key and chain into AWS Certificate Manager (ACM), and reference the ACM certificate from the TLS inspection configuration. ACM can't generate an intermediate CA, and the configuration accepts only ACM certificate ARNs, so a subordinate CA from AWS Private Certificate Authority has to be signed outside ACM and then imported. Four decisions follow, and each is expensive to reverse:
+
+| Decision | Recommended default | What breaks otherwise |
+| --- | --- | --- |
+| **Who issues the signing certificate** | A subordinate CA of the organization's existing private CA, dedicated to the firewall, with a path length that stops it from issuing further CAs | A separate root requires distributing a new root to every client. A CA shared with other uses means that revoking it for the firewall also revokes those uses |
+| **Where the CA lives** | One imported certificate per Region that runs a firewall, owned by the security or networking account that owns the firewall | ACM certificates are Regional, so a Region without its own imported certificate can't inspect |
+| **Who can import and associate it** | A small set of roles in that account, with changes made through the same pipeline as firewall policy | The signing key can mint a certificate for any site that your clients trust, so a leaked key lets an attacker impersonate any destination to those clients |
+| **How clients trust it** | Distribute the CA before you enable inspection (see below) | Clients that don't trust the CA fail every in-scope connection |
+
+Network Firewall verifies the destination server's certificate against public, well-known roots. It doesn't support destinations whose certificates are signed by a private CA, so keep traffic to internal TLS services that use a private CA out of the inspection scope. Optionally, turn on revocation checking for outbound inspection, so that the firewall checks OCSP and CRL status for the server's certificate on behalf of clients. It adds latency when a client first connects to a new domain, and a Drop or Reject action for revoked or unknown certificates still applies when the policy is in monitor mode.
+
+#### Distribute trust to every workload class before you enable inspection
+
+List each class of workload that sends in-scope traffic and decide how it receives the CA before you add the TLS inspection configuration to the firewall. A class without the CA fails every in-scope connection, and adding the configuration drops matching connections that are already open.
+
+* **Instances** use the operating system trust store, which the image pipeline or the configuration management tool can update.
+* **Containers** use the trust store in the image or a mounted bundle. Bake the CA into base images, so new tasks and pods trust it from the first connection.
+* **Serverless functions in a VPC** use the runtime's bundle, so they need the CA added through the function package, a layer, or an environment variable that points to a bundle.
+* **Third-party agents and language runtimes** often carry their own trust store, such as a Java keystore, a Python or Node bundle, or an agent-specific file, so updating the operating system doesn't reach them. Inventory these first, because they fail without a clear error.
+
+Check trust on a canary workload per class with inspection in scope for that class only, then widen the scope. Clients that pin certificates or use mutual TLS can't be inspected: the firewall terminates the client's connection and presents its own certificate, so pinned clients reject it and a client certificate can't be passed on to the destination.
+
+#### Scope inspection to the traffic that needs it
+
+Scope the TLS inspection configuration to the source address ranges of the workloads that need inspection and to the destination ports in use, usually TCP 443, never to any source and any destination. Place workloads that can't be inspected in address ranges that the scope doesn't include. Pinned clients, mutual TLS clients, and workloads that use Encrypted Client Hello belong in their own subnets, so that excluding them is a routing and addressing decision instead of a per-workload exception. The scope applies to IPv4 and IPv6 traffic, so list both address families.
+
+Several kinds of in-scope traffic are dropped instead of inspected: non-TLS traffic on a scoped port, connections whose ClientHello has no server name, and protocols that start TLS inside an existing session. QUIC over UDP isn't inspected, so block QUIC for in-scope workloads or let applications fall back to TCP. See the [TLS inspection considerations](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-considerations.html) for the complete list.
+
+#### Rotate and monitor the CA certificate
+
+An expired or deleted certificate that is associated with the configuration causes client-side errors for all in-scope traffic. Network Firewall doesn't validate the expiry of the certificates that you associate, so monitor expiry yourself, for example by routing ACM's expiry events for imported certificates to the team that owns the firewall, and treat the CA like any other production PKI dependency. Plan rotation as a two-phase change: distribute the new CA to every trust store first, and associate the new certificate with the firewall only after clients trust both. Give the CA a validity period longer than the longest interval at which you can reach every client class, because the slowest class sets the safe rotation window.
+
+#### Decide logging, retention, and cost with the security team
+
+Decrypted traffic makes URLs, headers, and other request details visible in firewall logs. Decide with the security team which fields to log, how long to retain them, and who can read them before you enable inspection, because query strings and headers can contain tokens and personal data. Encrypt the log destinations and restrict access to them. Enable [TLS logging](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-logging.html) as well, because it records why a connection was reset and is the quickest way to find clients that don't trust the CA. TLS inspection also publishes separate CloudWatch metrics, and the standard stateful traffic metrics don't reflect decrypted traffic, so build alarms on the TLS metrics.
+
+TLS inspection adds a charge dimension: an additional hourly rate per Availability Zone for advanced inspection, on top of the standard endpoint-hour and data processing charges. See [Network Firewall pricing](https://aws.amazon.com/network-firewall/pricing/). Count that against the number of Availability Zones that run an inspecting firewall.
+
+TLS inspection also works with [Next Generation policies](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-policy-v2.html), which support session holding only, whereas session holding is optional and off by default in a Classic policy. Account for that difference if you migrate a firewall between policy types.
+
+***Key insight:*** *The CA, its trust distribution, and its rotation are the part of TLS inspection that you can't undo after rollout. Decide them first, scope inspection to the flows that need it, and keep SNI-based domain filtering as the default.*
+
 ### Multi-account governance
 
 #### Use AWS Firewall Manager for cross-account DNS Firewall rules
@@ -423,6 +471,14 @@ The [Internet Connectivity](../connectivity/internet.md) page covers the archite
     Explicit forward proxy and NAT gateways that the firewall creates, requirements, settings fixed at creation, and differences from a routed firewall.
 
     [:octicons-arrow-right-24: NAT/Proxy firewall documentation](https://docs.aws.amazon.com/network-firewall/latest/developerguide/nfw-proxy.html)
+
+*   :material-file-document: **Certificates for TLS inspection**
+
+    ---
+
+    CA certificate requirements for outbound inspection, certificate revocation checking, and how to use a subordinate CA from AWS Private CA.
+
+    [:octicons-arrow-right-24: TLS inspection certificate documentation](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-certificate-requirements.html)
 
 </div>
 
