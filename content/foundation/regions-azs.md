@@ -111,12 +111,14 @@ Measure where the cross-AZ volume comes from before you replace one connectivity
 
 Work in this order:
 
-1. **Find the cost.** Filter the AWS Cost and Usage Report or Cost Explorer on regional data transfer usage types to see cross-AZ volume per account and resource. See [What are AWS Cost and Usage Reports?](https://docs.aws.amazon.com/cur/latest/userguide/what-is-cur.html).
-2. **Find the flows.** Use VPC Flow Logs with the `az-id` field (see [Use custom log format for richer metadata](../observability/internal-traffic.md#use-custom-log-format-for-richer-metadata)) and rank the source and destination pairs whose Availability Zone IDs differ with Amazon Athena. Use the [Amazon ECS and Amazon EKS fields](../observability/internal-traffic.md#add-amazon-ecs-and-amazon-eks-fields-in-vpcs-that-run-containers) to name the service or pod behind each address.
+1. **Find the cost.** Use the AWS Cost and Usage Report or Cost Explorer to see regional data transfer volume per account and resource. See [What are AWS Cost and Usage Reports?](https://docs.aws.amazon.com/cur/latest/userguide/what-is-cur.html).
+2. **Find the flows.** Rank the source and destination pairs whose Availability Zone IDs differ, using VPC Flow Logs with the `az-id` field (see [Use custom log format for richer metadata](../observability/internal-traffic.md#use-custom-log-format-for-richer-metadata)) and Amazon Athena. Use the [Amazon ECS and Amazon EKS fields](../observability/internal-traffic.md#add-amazon-ecs-and-amazon-eks-fields-in-vpcs-that-run-containers) to name the service or pod behind each address.
 3. **Fix placement first.** Apply the affinity techniques in the next practice to the top pairs. Treat the cross-AZ traffic that remains as a deliberate resilience trade-off.
 4. **Then choose connectivity.** Decide whether VPC peering, Transit Gateway, or AWS Cloud WAN is needed only after the measurement.
 
 Base cost expectations on a measured baseline, not on a rate, because the per-GB rate says nothing about which flows generate the volume.
+
+***Key insight:*** *Measure where cross-AZ volume comes from before you change connectivity, because a new connectivity service moves the charge and leaves the traffic.*
 
 #### Minimize cross-AZ traffic without sacrificing availability
 
@@ -127,7 +129,7 @@ The goal is not to eliminate cross-AZ traffic (that would mean single-AZ deploym
 * **Disable cross-zone load balancing on NLB** when client distribution is roughly uniform across Availability Zones. This keeps traffic zonal by default. ALB has cross-zone on by default and that's usually correct for ALB (because ALB's value is L7 routing, not zonal affinity).
 * **Place caches (ElastiCache, DAX) in every Availability Zone** where application instances run. A cache miss that crosses Availability Zones defeats the purpose of caching.
 * **Use VPC Flow Logs with Availability Zone metadata** to identify the largest cross-AZ traffic flows and target them for optimization.
-* **Enable follower fetching for Apache Kafka consumers.** Kafka consumers read from the partition leader by default, which is usually in another Availability Zone, and at high volume that is one of the largest cross-AZ flows in a design. Set `replica.selector.class` to the rack-aware replica selector on the brokers and `client.rack` on consumers, so each consumer reads from a replica in its own Availability Zone. Use Availability Zone IDs (for example `use1-az1`), not names, because names map to different zones in different accounts. Brokers still replicate across Availability Zones, so this removes the consumer read path, not the replication traffic. See [Reduce network traffic costs of your Amazon MSK consumers with rack awareness](https://aws.amazon.com/blogs/big-data/reduce-network-traffic-costs-of-your-amazon-msk-consumers-with-rack-awareness).
+* **Enable follower fetching for Apache Kafka consumers.** Kafka consumers read from the partition leader by default, which is usually in another Availability Zone, and at high volume that is one of the largest cross-AZ flows in a design. Enable rack-aware replica selection on the brokers and give each consumer its Availability Zone as its rack (the `replica.selector.class` and `client.rack` settings), so each consumer reads from a replica in its own zone. Identify zones by Availability Zone ID (for example `use1-az1`), not name, because names map to different zones in different accounts. Brokers still replicate across Availability Zones, so this removes the consumer read path, not the replication traffic. See [Reduce network traffic costs of your Amazon MSK consumers with rack awareness](https://aws.amazon.com/blogs/big-data/reduce-network-traffic-costs-of-your-amazon-msk-consumers-with-rack-awareness).
 
 ***Key insight:*** *Cross-AZ cost optimization is a traffic engineering problem, not a deployment problem. You still deploy in multiple Availability Zones for availability — you just route traffic to prefer same-AZ paths when possible.*
 
