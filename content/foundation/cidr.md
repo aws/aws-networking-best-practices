@@ -176,6 +176,29 @@ Secondary CIDRs are **not** a substitute for proper initial planning. They add c
 
 ***Key insight:*** *If you find yourself routinely adding secondary CIDRs to VPCs, your initial allocation was too small. Treat secondary CIDRs as an escape valve, not a design pattern.*
 
+#### Keep routable space small and spend non-routable space freely
+
+IPv4 exhaustion is a routable-space problem. A private NAT gateway lets you keep routable space small and spend non-routable space freely: workloads that never need inbound reachability sit on a secondary CIDR that is never advertised, and a private NAT gateway translates their outbound traffic to a routable address. The common failure is spending scarce routable RFC 1918 space on pods, tasks, and Lambda or AWS Glue network interfaces that never need to be reachable from outside the VPC.
+
+1. **Allocate routable ranges only for what must be reachable.** Give each VPC a small routable CIDR from [IPAM](ipam.md) for load balancers, attachment subnets, and NAT gateway subnets, and attach the VPC to Transit Gateway or AWS Cloud WAN using only that range.
+2. **Put workloads that never need inbound reachability on a non-routable secondary CIDR.** Use `100.64.0.0/10` for container pods, tasks, and Lambda or AWS Glue network interfaces. Every VPC can reuse the same range because it is never advertised, which makes it free of organization-wide coordination.
+3. **Place a private NAT gateway in a routable subnet in each Availability Zone.** Route traffic from the non-routable subnets that is destined for other networks to it. It translates many workload addresses to the NAT gateway's routable address (many-to-one translation), and the traffic then follows the routable route to Transit Gateway or on premises. Use zonal mode and one gateway per Availability Zone for the same fault-isolation reason as an internet-facing NAT gateway. See [NAT gateway use cases](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-scenarios.html) and the [multi-VPC whitepaper](https://docs.aws.amazon.com/whitepapers/latest/building-scalable-secure-multi-vpc-network-infrastructure/private-nat-gateway.html).
+4. **Keep non-routable ranges out of the hub.** VPC route propagation advertises every VPC CIDR, so propagate nothing from these VPCs or use static routes for the routable ranges only. See [Build segmentation with purpose-specific route tables](../connectivity/within-aws.md#build-segmentation-with-purpose-specific-route-tables).
+5. **Choose the NAT type by problem.** Use a private NAT gateway for many-to-one translation when the goal is exhaustion relief, or when you present a small, allow-listed address block to on-premises networks. Use managed 1:1 NAT on Transit Gateway or Cloud WAN attachments only to reach inherited overlapping networks, as described in [Never overlap CIDR blocks across VPCs you might connect](#never-overlap-cidr-blocks-across-vpcs-you-might-connect). 1:1 NAT consumes one translated address per host, so it doesn't relieve exhaustion.
+6. **Translate once.** NAT at every routing boundary, plus a translated global segment, produces double translation and a shared bottleneck. Translate once, as close to the workload as possible.
+7. **Prefer IPv6 for east-west and egress traffic.** Where IPv6 is enabled in every VPC, make it the primary path so that NAT carries only the IPv4 remainder. Keep traffic that is already routable, such as high-volume flows from routable subnets to on premises, off the NAT path.
+
+Know what this design costs and what it hides:
+
+* **Cost dimensions.** A private NAT gateway bills per hour and per GB processed, and traffic through Transit Gateway adds data processing on top. See [NAT gateway pricing](https://aws.amazon.com/vpc/pricing/). Keeping routable-to-routable traffic off the NAT path avoids paying for translation that isn't needed.
+* **Source identity.** Destinations see the NAT gateway's address, not the workload's. Firewall rules, flow logs, and audit trails on the far side can no longer tell workloads apart, so keep the VPC-side flow logs that map translated flows back to the originating workload.
+* **Connection capacity.** Many-to-one translation shares each NAT address's ports across all workloads, so a busy destination can exhaust the ports for one translated address. Plan for additional addresses on the gateway for high-fan-in destinations. See the [NAT gateway quotas](https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html) for the dimensions.
+* **No inbound path.** Nothing can initiate a connection to a workload behind many-to-one translation. If another network must reach specific workloads, expose them through [VPC Lattice VPC Resources or AWS PrivateLink](../connectivity/within-aws.md#how-vpc-lattice-relates-to-aws-privatelink) instead of widening the routable range.
+
+Larger routable VPC CIDRs are simpler, but they spend scarce organization-wide RFC 1918 space on workloads that never need to be routable. Renumbering to non-overlapping routable space is the permanent fix when the problem is overlap rather than exhaustion, and it doesn't help when routable space is scarce. For an Amazon EKS walkthrough, see [Addressing IPv4 address exhaustion in Amazon EKS clusters using private NAT gateways](https://aws.amazon.com/blogs/containers/addressing-ipv4-address-exhaustion-in-amazon-eks-clusters-using-private-nat-gateways).
+
+***Key insight:*** *Exhaustion and overlap are different problems with different NAT answers. Many-to-one translation from a non-routable range relieves exhaustion, and 1:1 NAT only recovers an inherited overlap.*
+
 #### Avoid common CIDR planning mistakes
 
 | Mistake | Why It Hurts | Prevention |
