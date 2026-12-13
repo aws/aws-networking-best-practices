@@ -317,7 +317,7 @@ The remaining options (VPC peering, AWS Transit Gateway, AWS Cloud WAN) are conn
 | **AWS PrivateLink endpoint services** | Cross-VPC and cross-account TCP reach without peering, with per-consumer endpoint connections. | An NLB in the provider VPC, the endpoint service, the per-consumer interface VPC endpoints, and the connection-acceptance process for each new consumer. Scales linearly with the number of consumer VPCs. |
 | **Internal ALB / NLB over existing connectivity** | The load balancer the application team owns. | The connectivity layer (VPC peering, AWS Transit Gateway, AWS Cloud WAN), the auth layer (security groups, IAM at the application or another front-door service), and the observability layer (access logs, traces). |
 
-The connectivity-side treatment of these options lives in the [Within AWS](../connectivity/within-aws.md) page.
+The connectivity-side treatment of these options lives in the [Within AWS](../connectivity/within-aws.md) page. A Lattice service network is Regional: for a client that needs a service in another Region, see [Keep each Region a cell and treat cross-Region access as an exception](../connectivity/within-aws.md#keep-each-region-a-cell-and-treat-cross-region-access-as-an-exception).
 
 ## Asynchronous service-to-service patterns
 

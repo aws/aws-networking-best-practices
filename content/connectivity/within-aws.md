@@ -362,6 +362,29 @@ Share service networks via AWS RAM at the organizational unit level, not individ
 
 This model enables platform teams to create shared service networks that application teams across the organization can consume without network-level coordination.
 
+#### Keep each Region a cell and treat cross-Region access as an exception
+
+An Amazon VPC Lattice service network is a Regional construct, so a client in one Region can't associate its VPC with a service network in another Region. Design each Region as a cell: replicate the service network, its resource gateways, and its auth policies in every Region that hosts consumers or providers, and associate each VPC with the service network in its own Region. A Regional service network keeps the failure domain, the auth policy, and the access logs inside one Region, and cross-Region dependencies stay visible instead of hidden in the data path.
+
+Route clients to the right Region with Amazon Route 53 latency or failover records and, where the recovery objective requires it, Amazon Application Recovery Controller. Keep cross-Region calls out of the steady-state path of an active-active design, so that a Region can serve its own consumers when another Region is impaired. An interface endpoint fails over between Availability Zones, not between Regions, so Region failover has to be built in DNS.
+
+When a client in one Region must reach a service in another Region, treat it as a documented exception. Two patterns fit:
+
+| Pattern | How it works | Choose it when |
+| --- | --- | --- |
+| **Cross-Region PrivateLink as a VPC resource** | Create a [cross-Region interface endpoint](https://docs.aws.amazon.com/vpc/latest/privatelink/aws-services-cross-region-privatelink-support.html) in the consumer Region and bring it into that Region's service network as a VPC resource, defined by the endpoint's DNS name. Manage custom names with Route 53 private hosted zones and Profiles, as in the [VPC Lattice enterprise networks blog post](https://aws.amazon.com/blogs/networking-and-content-delivery/amazon-vpc-vattice-modernize-and-simplify-your-enterprise-network-architectures/) | You have no routed backbone between the Regions, or CIDRs overlap, which this pattern supports |
+| **Service network endpoint over an existing backbone** | Reach a service network endpoint in the provider Region over AWS Cloud WAN or Transit Gateway peering, and resolve the service by custom domain name with a private hosted zone per Region | You already operate a routed backbone and the CIDRs don't overlap |
+
+Avoid these shortcuts, because each one hides a dependency:
+
+* **NLB IP targets that point at AWS-managed endpoint addresses.** Don't use the addresses of service network endpoints or other AWS-managed endpoint network interfaces as Network Load Balancer IP targets. The [VPC Lattice resource configuration documentation](https://docs.aws.amazon.com/vpc-lattice/latest/ug/resource-configuration.html) doesn't describe those addresses as stable, so the path can break when those addresses change. Use the DNS name through a resource configuration.
+* **PrivateLink plus an NLB as the default between every pair of Regions and environments.** It adds a hop and spreads endpoints everywhere. Keep it for the few services that need it.
+* **An untested Region boundary.** Test SigV4 signing, auth policies, DNS failover, and latency-based routing across the Region boundary before you standardize the pattern. A request signature is scoped to a Region, auth policies evaluate in the Region of the service network, and DNS answers differ between Regions.
+
+Cloud WAN or Transit Gateway routing for HTTP traffic without VPC Lattice across Regions is simpler, but it gives up identity-based auth policies on that path. Proxy fleets for consumers that can't reach a service network endpoint directly are largely superseded by service network endpoints, as the [External Connectivity to Amazon VPC Lattice blog post](https://aws.amazon.com/blogs/networking-and-content-delivery/external-connectivity-to-amazon-vpc-lattice/) notes. For the PrivateLink side of cross-Region access, see the PrivateLink best practices below.
+
+***Key insight:*** *A VPC Lattice service network is Regional. Replicate it per Region, keep cross-Region calls out of the steady state, and treat each cross-Region path as a tested, documented exception.*
+
 #### Enable access logs for visibility
 
 Configure access logging to S3, CloudWatch Logs, or Kinesis Data Firehose on your service networks. Access logs capture every request flowing through VPC Lattice, including source and destination identities, latency, response codes, and auth policy decisions. This visibility is essential for troubleshooting, security auditing, and understanding service-to-service traffic patterns.
@@ -516,6 +539,8 @@ This is particularly valuable in two common situations:
 
 * **Overlapping CIDRs**: Consumer and provider VPCs can have the same CIDR block. The resource gateway NATs traffic so consumers never see provider-side IPs. This holds for single, group, and ARN configurations; CIDR-range configurations do not NAT, so overlapping address space between consumer and provider needs per-host routes on the consumer side and is best avoided.
 * **Least-privilege exposure**: Expose a specific resource or a bounded set of addresses, not two entire networks. A resource configuration is an explicit, scoped entry point, easier to reason about than a route table joining whole VPCs. Scope it to a single resource (one IP, DNS name, or ARN) for the tightest exposure, or to a CIDR range when consumers need several hosts in one segment — still scoped and unidirectional, not the full reachability of Transit Gateway, Cloud WAN, or VPC peering.
+
+VPC Resources are Regional like the service network they join: a resource gateway and its resource configurations serve consumers in their own Region. A consumer in another Region needs the cross-Region pattern in [Keep each Region a cell and treat cross-Region access as an exception](#keep-each-region-a-cell-and-treat-cross-region-access-as-an-exception).
 
 ### VPC Resources Best Practices
 
