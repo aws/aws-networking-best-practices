@@ -925,6 +925,7 @@ VPC Lattice addresses many of the same use cases as PrivateLink endpoint service
 | Multi-target support | Single NLB/GWLB backend | Multiple target groups (EC2, ECS, EKS, Lambda, ALB) | Single resource or group (IP, DNS, ARN) per configuration |
 | CIDR overlap | Allowed | Allowed | Allowed (NATed through resource gateway) |
 | Cross-account model | Endpoint per consumer VPC | Service network shared via RAM | Service network or resource configuration shared via RAM |
+| Cross-Region | Native cross-Region access to the Regions the provider lists, or the endpoint service in the provider Region over inter-Region networking | Service network is Regional; reach another Region as an exception | Resource configurations are Regional; reach another Region as an exception |
 
 For new HTTP/HTTPS/gRPC service-to-service communication, VPC Lattice services provide a more complete solution. For new private access to TCP resources such as databases or on-premises endpoints, VPC Resources replace the PrivateLink endpoint service + NLB pattern with a simpler, policy-driven alternative. PrivateLink remains the right choice for accessing AWS services privately (gateway and interface endpoints) and for scenarios where you need ENI-level network integration or the full flexibility of an NLB/GWLB in front of your workload.
 
@@ -947,6 +948,35 @@ Create endpoint ENIs in at least two Availability Zones for high availability. A
 #### Use endpoint policies for defense in depth
 
 Interface and gateway endpoints support resource-based policies that restrict which principals, resources, or actions are accessible through the endpoint. Use them to scope access even when IAM policies on the caller's side would in principle be sufficient. A common pattern is restricting an S3 gateway endpoint to buckets in your own organization, which blocks accidental or malicious data transfers to third-party buckets.
+
+#### Prefer same-Region access and use cross-Region access as a deliberate exception
+
+PrivateLink can reach an endpoint service in another Region without inter-Region peering, Transit Gateway, or Cloud WAN: the provider hosts the service in one Region and lists the Regions in which it is available, and the consumer picks the service Region when it creates the interface endpoint. Use that for the few services that consumers in other Regions must reach privately. Prefer same-Region access wherever it is possible, because the AWS documentation says it gives lower latency and lower cost than cross-Region access. A provider that can deploy a service in each Region where its consumers live should do that, and treat cross-Region access as the exception.
+
+Check these categories before you design around it, because supported Regions, Availability Zones, and settings change. The [documentation](https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-share-your-services.html#endpoint-service-cross-region) lists the current values.
+
+| Check | Why it matters |
+| --- | --- |
+| **Opt-in Regions** | Both the provider (for a supported Region) and the consumer (for the service Region) must have opted in to an opt-in Region first |
+| **Availability Zones** | Some Availability Zones don't support cross-Region access, and the provider and consumer don't have to use the same zones. Provider zones are chosen on the Network Load Balancer, so verify them before you publish |
+| **Network Load Balancer settings** | Some settings on the load balancer in front of the endpoint service, such as a custom TCP idle timeout, make cross-Region access unavailable |
+| **Host Region** | The host Region can't be removed from the supported Regions, and removing another Region stops new endpoints but not existing ones |
+
+PrivateLink manages failover between Availability Zones, not between Regions. For Regional redundancy, deploy the endpoint service in several Regions, enable cross-Region access on each, and fail over in DNS, for example with Amazon Route 53 health checks and failover or latency records. A consumer that points at one service Region has no failover when that Region is impaired.
+
+Access is governed by IAM, which makes it a guardrail decision for the account structure. By default, IAM entities can neither make an endpoint service available in several Regions nor access one across Regions. Granting that needs the `vpce:AllowMultiRegion` permission-only action, and the `ec2:VpceSupportedRegion` and `ec2:VpceServiceRegion` condition keys limit which Regions a provider can list and which service Regions a consumer can choose. Apply them through service control policies or permission boundaries so that cross-Region reach stays an approved exception.
+
+Choose among the cross-Region options by what the reader already operates:
+
+| Option | Choose it when | Trade-off |
+| --- | --- | --- |
+| **Native PrivateLink cross-Region access** | One or a few TCP services must be reachable privately from another Region, you don't operate a routed backbone between those Regions, or CIDRs overlap | Each consumer VPC needs its own endpoint, and failover between Regions is yours to build |
+| **PrivateLink in the provider Region over inter-Region networking** | You already run [Cloud WAN](#policy-driven-network-management-with-aws-cloud-wan), [Transit Gateway peering](#regional-hub-and-spoke-with-aws-transit-gateway), or [VPC peering](#targeted-point-to-point-connectivity-with-vpc-peering) between the Regions and want the endpoint in one place | Needs non-overlapping CIDRs and routing in place, and widens reach to everything the routes allow |
+| **[VPC Lattice](#application-layer-service-communication-with-amazon-vpc-lattice)** | The workload is HTTP, HTTPS, or gRPC and you want identity-based auth policies on the path | A service network is Regional, so cross-Region access needs its own pattern |
+
+Cost has three dimensions: the endpoint's hourly and per-GB charges, the Network Load Balancer, and inter-Region data transfer on cross-Region traffic. See [AWS PrivateLink pricing](https://aws.amazon.com/privatelink/pricing/). Check which IP address types the endpoint service and the endpoint support for cross-Region access before you commit to a dual-stack design.
+
+***Key insight:*** *Cross-Region PrivateLink spares you a routed backbone, but it costs more and adds latency compared with same-Region access, and failover between Regions is yours to build. Use it as an exception and guard it with IAM.*
 
 ### When to use AWS PrivateLink
 
