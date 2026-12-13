@@ -680,6 +680,26 @@ Use this when AWS Interconnect isn't available and the workload can tolerate int
 
 </div>
 
+## Connecting AWS partitions
+
+An AWS partition, such as the AWS European Sovereign Cloud (`aws-eusc`), is separate from the commercial `aws` partition in its control plane, IAM, billing, and service endpoints. VPC peering, Transit Gateway peering, AWS Cloud WAN, AWS RAM sharing, and Amazon S3 replication don't cross the boundary, so connecting a workload in one partition to another is a hybrid-style design, not a cross-Region one. For the partition model and the per-partition design decisions, see [AWS partitions and the AWS European Sovereign Cloud](../foundation/regions-azs.md#aws-partitions-and-the-aws-european-sovereign-cloud).
+
+### Connect AWS partitions at the network or API layer
+
+Provision AWS Direct Connect inside each partition. A Direct Connect connection or Direct Connect gateway in the commercial partition can't be extended into the sovereign partition, and the sovereign partition has its own Direct Connect points of presence. Terminate a dedicated connection in the sovereign partition's networking account and share it to workload VPCs through Transit Gateway. If your on-premises network already reaches the commercial partition, connect it to the sovereign partition with its own virtual interface or connection, or with Site-to-Site VPN. Don't try to bridge the two partitions through a shared Direct Connect gateway.
+
+When a workload must reach the other partition, bridge only at the network or API layer, and do it deliberately. The documented options are TLS over the internet, Site-to-Site VPN over the internet, and Direct Connect to on-premises routers or to partner points of presence.
+
+| Option | Choose it when | Trade-off |
+| --- | --- | --- |
+| **Application-layer TLS over the internet** | API traffic between workloads that can terminate TLS themselves. This is the simplest to operate | Traffic uses the internet path, so it isn't private |
+| **Site-to-Site VPN between partitions** | The application can't terminate TLS itself, or you need an encrypted private overlay, and you accept internet path variability | Throughput and latency are unpredictable, and you operate the tunnel endpoints on both sides |
+| **Direct Connect through on-premises or partner points of presence** | Traffic must stay private and predictable | Needs a connection in each partition and a routed path between them, and costs more than the other options |
+
+Use separate credentials per partition, because cross-partition IAM trust doesn't exist. Don't design a cross-partition role assumption, and don't treat the sovereign partition as one more Region in an existing Cloud WAN or Transit Gateway design. Address both IPv4 and IPv6 consistently in each partition, and avoid overlapping prefixes between partitions, because the two networks meet only at on-premises routers or the internet. For API traffic, see the [connectivity patterns between the AWS European Sovereign Cloud and the commercial partition](https://builder.aws.com/content/39IQ7P5k9lFISRIcglYzdSbSHJU/connectivity-patterns-between-aws-european-sovereign-cloud-and-aws-commercial-partition).
+
+***Key insight:*** *Partitions share no hubs, hybrid connections, or logging. Provision each in every partition, and join the partitions only at the network or API layer with separate credentials.*
+
 ## Building your hybrid and multi-cloud stack
 
 Real-world hybrid and multi-cloud architectures combine several of these services, with each one operating at the layer where it provides the most value.

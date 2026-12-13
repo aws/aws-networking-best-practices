@@ -41,6 +41,23 @@ The [99.999% daily uptime SLA](https://aws.amazon.com/vpc/features/vpc-multipath
 
 ***Key insight:*** *Multipath Resilience protects the backbone between Regions only, so scope it to the cross-Region paths whose packet loss the application can't absorb.*
 
+### AWS partitions and the AWS European Sovereign Cloud
+
+An AWS partition is a hard boundary above the Region. Every Region belongs to exactly one partition, and each partition has its own independent AWS Organizations, IAM, billing, console, and service endpoints. Commercial Regions are in the `aws` partition, and the AWS European Sovereign Cloud is its own partition (`aws-eusc`), not another Region. Treating it as one more Region fails late, usually when the first cross-partition peering or role assumption is attempted, because cross-Region features such as VPC peering, Transit Gateway peering, AWS RAM sharing, and Amazon S3 replication work only between Regions in the same partition. IAM credentials from one partition can't call resources in another.
+
+Design the network per partition:
+
+| Decision | Recommendation | What breaks otherwise |
+| --- | --- | --- |
+| **Network ownership** | Build a separate networking account, VPC and IPAM layout, and Transit Gateway or Cloud WAN core network inside the sovereign partition | A hub in the commercial partition can't peer with or share resources into the sovereign partition |
+| **Hybrid connectivity** | Provision Direct Connect inside the partition, in its networking account (see [Connecting AWS partitions](../connectivity/hybrid-multicloud.md#connect-aws-partitions-at-the-network-or-api-layer)) | A connection or Direct Connect gateway in the commercial partition can't be extended into the sovereign partition |
+| **Logging and monitoring** | Centralize VPC Flow Logs, Transit Gateway Flow Logs, DNS query logs, and alarms in a logging account inside the partition | A commercial-partition collector breaks the boundary the partition exists to enforce, and its cross-partition access doesn't work with partition-scoped IAM |
+| **Service availability** | Confirm each networking service in the design against the partition's service list before you commit | Not every service or feature is available in every partition, so a design that assumes parity fails at deployment |
+
+Region selection criteria such as compliance and data residency constrain which Region you choose. A sovereignty requirement also constrains how you structure accounts, hubs, and logs, so make the partition decision before the network design, not after it. The same partition boundary applies to the AWS China and AWS GovCloud (US) partitions.
+
+***Key insight:*** *A partition is not a Region. Plan one network, one logging account, and one set of Direct Connect connections per partition, and bridge partitions deliberately at the network or API layer.*
+
 ## Availability Zones
 
 An Availability Zone is one or more discrete data centers within a Region, each with redundant power, networking, and connectivity. Availability Zones within a Region are connected by low-latency, high-throughput private fiber (typically sub-2ms round-trip), but are physically separated enough that a localized failure (power grid, flood, fire) affects only one Availability Zone.
