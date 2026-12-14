@@ -168,6 +168,8 @@ Don't treat content inspection as the main egress control. Network Firewall has 
 
 Enable egress TLS inspection only when a regulatory or security requirement means the firewall must see inside the encrypted traffic. Scope the [TLS inspection configuration](https://docs.aws.amazon.com/network-firewall/latest/developerguide/creating-tls-configuration.html) to the source address ranges of the workloads that carry those flows and to the destination ports in use, usually TCP 443. Scope entries are address ranges, so list the IPv6 prefixes of those workloads as well as the IPv4 prefixes: an IPv4-only scope silently leaves IPv6 egress from dual-stack workloads outside the decryption scope. The scope covers TCP only and QUIC over UDP isn't inspected, so block UDP 443 for in-scope sources so that clients fall back to TCP, because an in-scope workload that uses QUIC bypasses decryption entirely.
 
+The narrowest scope is by domain, and it is available on a NAT/Proxy firewall in explicit proxy mode. A [scope can match domains](https://docs.aws.amazon.com/network-firewall/latest/APIReference/API_ServerCertificateScope.html) by the host name in the client's HTTP CONNECT request and set its decryption action to decrypt or bypass, so you decrypt only the domains that need content inspection. Domain matching applies only to proxy mode firewalls, and traffic that reaches a firewall by other paths is scoped by source, destination, and port as above.
+
 Don't use a catch-all scope of any source and any destination. A catch-all extends the trust-store distribution and the breakage risk to every workload, including those that only need domain filtering. The firewall also drops non-TLS traffic that matches the scope, so a scope that includes a plain HTTP port breaks that traffic.
 
 #### Plan the trust, rule, and breakage impact before you enable TLS inspection
@@ -339,7 +341,7 @@ DNS Firewall is **not sufficient alone** when:
 
 * Workloads connect to hardcoded IPs (use Network Firewall)
 * You need payload inspection or IPS signatures (use Network Firewall)
-* You need to filter by URL path, not just domain (use Network Firewall with TLS inspection; see [Decrypt only the flows that need content inspection](#decrypt-only-the-flows-that-need-content-inspection)). TLS inspection doesn't work through VPC endpoint associations in other accounts
+* You need to filter by URL path, not just domain (use Network Firewall with TLS inspection; see [Decrypt only the flows that need content inspection](#decrypt-only-the-flows-that-need-content-inspection)). A NAT/Proxy firewall in explicit proxy mode can scope decryption to the domains that need it. TLS inspection doesn't work through VPC endpoint associations in other accounts
 
 **AWS Network Firewall** is the right choice when:
 
