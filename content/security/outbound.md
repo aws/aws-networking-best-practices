@@ -156,29 +156,29 @@ AWS provides [managed domain lists](https://docs.aws.amazon.com/Route53/latest/D
 
 ### TLS inspection for egress
 
-TLS inspection decrypts outbound traffic so that Network Firewall can match on what is inside it: HTTP headers, full URLs, and content that Suricata-compatible rules match. It is an addition to destination allow-listing, not a prerequisite for it. Two wrong conclusions are common: that egress filtering requires decryption, and that decryption should be on for all outbound traffic. Both lead to avoidable cost, a client trust-store rollout, and broken connections for workloads that only needed domain filtering.
+Network Firewall filters egress on the TLS SNI without decrypting it, so destination allow-listing works on encrypted traffic as it is. TLS inspection adds visibility into HTTP headers, full URLs, and payload content for the flows that need it. It is an addition to allow-listing, not a prerequisite for it, and turning it on for all outbound traffic brings a client trust-store rollout and broken connections for workloads that only needed domain filtering.
 
 #### Default to domain allow-listing without decryption
 
 Network Firewall filters on the TLS SNI without decrypting the connection, so a default-deny policy that allows named domains works on encrypted traffic as it is. Destination allow-listing with default-deny is the primary egress control, and it covers most egress requirements. Pair it with [DNS Firewall](#use-dns-firewall-in-allow-list-mode-for-sensitive-workloads) and [resolved IP validation](#roll-out-resolved-ip-validation-in-alert-mode), so that a client can't send an allowed SNI to an unapproved IP address.
 
-Don't treat content inspection as the main egress control. The Network Firewall documentation describes no classifier-based data loss prevention feature. The layered controls available are default-deny allow-listing, resolved IP validation, selective TLS inspection with Suricata content rules, DNS Firewall, and [data perimeters](https://docs.aws.amazon.com/whitepapers/latest/building-a-data-perimeter-on-aws/building-a-data-perimeter-on-aws.html) for AWS service traffic. A design that relies on payload matching, or on SNI allow-listing without resolved IP validation, is missing parts of this layering.
+Don't treat content inspection as the main egress control. Network Firewall has no classifier-based data loss prevention. Suricata content rules match patterns, not data types. The layered controls available are default-deny allow-listing, resolved IP validation, selective TLS inspection with Suricata content rules, DNS Firewall, and [data perimeters](https://docs.aws.amazon.com/whitepapers/latest/building-a-data-perimeter-on-aws/building-a-data-perimeter-on-aws.html) for AWS service traffic. A design that relies on payload matching, or on SNI allow-listing without resolved IP validation, is missing parts of this layering.
 
 #### Decrypt only the flows that need content inspection
 
-Enable egress TLS inspection when a regulatory or security requirement means you must see inside the encrypted traffic: HTTP headers, full URLs, or content matched by Suricata rules. Scope the [TLS inspection configuration](https://docs.aws.amazon.com/network-firewall/latest/developerguide/creating-tls-configuration.html) to the source address ranges of the workloads that carry those flows and to the destination ports in use, usually TCP 443. List the IPv6 prefixes of those workloads as well as the IPv4 prefixes, because the scope matches on address ranges and the firewall inspects both address families.
+Enable egress TLS inspection only when a regulatory or security requirement means the firewall must see inside the encrypted traffic. Scope the [TLS inspection configuration](https://docs.aws.amazon.com/network-firewall/latest/developerguide/creating-tls-configuration.html) to the source address ranges of the workloads that carry those flows and to the destination ports in use, usually TCP 443. Scope entries are address ranges, so list the IPv6 prefixes of those workloads as well as the IPv4 prefixes: an IPv4-only scope silently leaves IPv6 egress from dual-stack workloads outside the decryption scope. The scope covers TCP only and QUIC over UDP isn't inspected, so block UDP 443 for in-scope sources so that clients fall back to TCP, because an in-scope workload that uses QUIC bypasses decryption entirely.
 
-Don't use a catch-all scope of any source and any destination. A catch-all applies the cost, the trust-store distribution, and the breakage risk to every workload, including those that only need domain filtering. The firewall also drops non-TLS traffic that matches the scope, so a scope that includes a plain HTTP port breaks that traffic.
+Don't use a catch-all scope of any source and any destination. A catch-all extends the trust-store distribution and the breakage risk to every workload, including those that only need domain filtering. The firewall also drops non-TLS traffic that matches the scope, so a scope that includes a plain HTTP port breaks that traffic.
 
-#### Plan the operational cost before you enable TLS inspection
+#### Plan the trust, rule, and breakage impact before you enable TLS inspection
 
-Each of these items is a cost or a failure mode that appears only after inspection is on:
+Most of these items are failure modes that appear only after inspection is on, and one is a charge:
 
-* **Certificate and trust.** Outbound inspection needs a CA certificate and private key imported into AWS Certificate Manager, and every client must trust that CA before you enable inspection. Decide who issues the CA, how every client class receives it, and how it rotates before you turn inspection on, because the choice is hard to change after rollout. See the [certificate requirements](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-certificate-requirements.html).
+* **Certificate and trust.** Outbound inspection needs a CA certificate and private key imported into AWS Certificate Manager, and every client in scope must trust that CA. Decide who issues the CA, how every client class receives it, and how it rotates, because the choice is hard to change after rollout. See the [certificate requirements](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-certificate-requirements.html).
 * **Rule writing.** After decryption, the `tls.sni` keyword still matches, but the other TLS keywords no longer match in-scope traffic. Write content rules against the inner protocol, such as an HTTP header. See the [TLS inspection considerations](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-considerations.html).
-* **Unsupported traffic.** Traffic that uses Encrypted Client Hello isn't supported, and the firewall resets connections whose ClientHello carries no server name. Keep the workloads that use them out of scope.
+* **Unsupported traffic.** Traffic that uses Encrypted Client Hello isn't supported, and the firewall resets connections whose ClientHello carries no server name. Keep the workloads that use them out of scope. See the [TLS inspection considerations](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-considerations.html) for the full set of traffic that the firewall drops or doesn't decrypt.
 * **Change window.** Adding a TLS inspection configuration to a firewall drops the matching in-flight connections, so schedule the change.
-* **Latency and charges.** Decryption adds latency to each new connection, and TLS inspection adds its own charge dimension on top of standard Network Firewall endpoint hours and data processing (see [Network Firewall pricing](https://aws.amazon.com/network-firewall/pricing/)). Test both against your workloads before you enable it.
+* **Latency and charges.** Decryption adds latency to each new connection. TLS inspection adds an hourly Advanced Inspection charge per Availability Zone on the firewalls that use it, on top of standard endpoint hours and data processing (see [Network Firewall pricing](https://aws.amazon.com/network-firewall/pricing/)). The charge follows which firewalls have inspection enabled, not how much traffic is in scope, so enable it only on the firewalls whose traffic needs it. Test latency against your workloads before you enable it.
 
 For a step-by-step walkthrough, see [TLS inspection configuration for encrypted egress traffic and AWS Network Firewall](https://aws.amazon.com/blogs/security/tls-inspection-configuration-for-encrypted-egress-traffic-and-aws-network-firewall).
 
@@ -339,7 +339,7 @@ DNS Firewall is **not sufficient alone** when:
 
 * Workloads connect to hardcoded IPs (use Network Firewall)
 * You need payload inspection or IPS signatures (use Network Firewall)
-* You need to filter by URL path, not just domain (use Network Firewall with TLS inspection; see [Decrypt only the flows that need content inspection](#decrypt-only-the-flows-that-need-content-inspection). A NAT/Proxy firewall can scope decryption to the domains that need it, but TLS inspection doesn't work through VPC endpoint associations in other accounts)
+* You need to filter by URL path, not just domain (use Network Firewall with TLS inspection; see [Decrypt only the flows that need content inspection](#decrypt-only-the-flows-that-need-content-inspection)). TLS inspection doesn't work through VPC endpoint associations in other accounts
 
 **AWS Network Firewall** is the right choice when:
 
@@ -360,14 +360,14 @@ Network Firewall is **not the right choice** when:
 
 **Egress TLS inspection** is the right choice when:
 
-* A regulatory or security requirement means you must see HTTP headers, full URLs, or content that Suricata-compatible rules match
+* A regulatory or security requirement means the firewall must see inside the encrypted traffic
 * The flows that need inspection come from identifiable workloads, so the scope can name their source ranges and destination ports
 * You can distribute the signing CA to every client in scope before you enable it
 
 Egress TLS inspection is **not the right choice** when:
 
 * Domain allow-listing on the SNI with default-deny, DNS Firewall, and resolved IP validation already meet the requirement (the default)
-* Clients pin certificates, use mutual TLS, or use Encrypted Client Hello. The firewall terminates the client's TLS connection and presents its own certificate, so test pinned and mutual TLS clients before you put them in scope, and keep Encrypted Client Hello clients out, because the firewall doesn't support them
+* Clients pin certificates, use mutual TLS, or use Encrypted Client Hello. Keep them out of scope unless testing shows they work, because the firewall presents its own certificate to the client and doesn't pass a client certificate on to the destination
 * You would apply it to all outbound traffic with a catch-all scope instead of the specific flows that need it
 
 **VPC Endpoints** are the right choice when:
