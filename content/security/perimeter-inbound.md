@@ -116,7 +116,7 @@ AWS WAF should be attached to every CloudFront distribution, public-facing ALB, 
 
 #### Start with AWS Managed Rule Groups, then layer custom rules
 
-AWS Managed Rules provide immediate coverage for common threats: the Core Rule Set (CRS) covers OWASP Top 10, the Known Bad Inputs rule group blocks common exploit patterns, and the IP Reputation list blocks traffic from known-malicious sources. These are maintained by AWS and updated automatically. Start with these as your baseline, monitor for false positives in count mode for 1-2 weeks, then switch to block mode. The same rollout discipline applies to Network Firewall and DNS Firewall rules; see [Roll out new blocking rules in a non-enforcing action first](outbound.md#roll-out-new-blocking-rules-in-a-non-enforcing-action-first).
+AWS Managed Rules provide immediate coverage for common threats: the Core Rule Set (CRS) covers OWASP Top 10, the Known Bad Inputs rule group blocks common exploit patterns, and the IP Reputation list blocks traffic from known-malicious sources. These are maintained by AWS and updated automatically. Start with these as your baseline, monitor for false positives in count mode for 1-2 weeks, then switch to block mode.
 
 Custom rules layer on top for application-specific logic: rate limiting per IP or per session, geo-blocking for regions you don't serve, header validation for expected patterns, and request-size constraints that match your application's actual needs.
 
@@ -191,7 +191,7 @@ This separation is about inspection behavior and rule design, not standard traff
 
 #### Roll out new stateful drop rules in the alert action first
 
-Deploy new stateful drop rules in the alert action first and change them to drop only after the alert and flow logs show that no legitimate traffic matches, because a drop rule that matches an undocumented dependency breaks it immediately. See [Roll out new blocking rules in a non-enforcing action first](outbound.md#roll-out-new-blocking-rules-in-a-non-enforcing-action-first) for the window, the logs, and the exceptions.
+Deploy new stateful drop rules in the alert action first, and for an allow-list policy start the stateful default action in its alert form before you change it to drop. Enforce only after the alert and flow logs show that no legitimate traffic matches, because a drop that matches an undocumented dependency breaks it immediately. See [Roll out new blocking rules in a non-enforcing action first](outbound.md#roll-out-new-blocking-rules-in-a-non-enforcing-action-first) for the window, the logs, and the exceptions.
 
 ### Gateway Load Balancer and third-party firewalls
 
