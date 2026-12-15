@@ -895,7 +895,7 @@ Cloud WAN peers with existing Transit Gateways, so adoption is incremental rathe
 
     ---
 
-    Resource-based policies that restrict which IAM principals, resources, or actions are accessible through each endpoint, providing a layer of defense beyond security groups.
+    Resource-based policies that restrict which IAM principals, resources, or actions are accessible through an endpoint for an AWS service that supports them, providing a layer of defense beyond security groups. Endpoints for endpoint services you publish behind a Network Load Balancer always allow full access.
 
 *   :material-dns: **Private DNS**
 
@@ -920,7 +920,7 @@ VPC Lattice addresses many of the same use cases as PrivateLink endpoint service
 | Primary use case | Any TCP protocol via NLB | HTTP, HTTPS, gRPC services | TCP resources (databases, on-prem endpoints, third-party IPs/DNS) |
 | Abstraction level | Network (ENI-based) | Application (service-based) | Resource (configuration + resource gateway) |
 | Service discovery | DNS per endpoint | Managed service directory | Custom domain name per resource |
-| Access control | Security groups + endpoint policies | IAM auth policies | IAM auth policies (service network level) |
+| Access control | Security groups on the consumer's endpoint, plus the provider's allowed-principals list and connection acceptance. Endpoint policies don't apply to endpoint services | IAM auth policies | IAM auth policies (service network level) |
 | Traffic management | None (pass-through) | Weighted routing, health checks, routing rules | None (pass-through) |
 | Multi-target support | Single NLB/GWLB backend | Multiple target groups (EC2, ECS, EKS, Lambda, ALB) | Single resource or group (IP, DNS, ARN) per configuration |
 | CIDR overlap | Allowed | Allowed | Allowed (NATed through resource gateway) |
@@ -946,7 +946,9 @@ Create endpoint ENIs in at least two Availability Zones for high availability. A
 
 #### Use endpoint policies for defense in depth
 
-Interface and gateway endpoints support resource-based policies that restrict which principals, resources, or actions are accessible through the endpoint. Use them to scope access even when IAM policies on the caller's side would in principle be sufficient. A common pattern is restricting an S3 gateway endpoint to buckets in your own organization, which blocks accidental or malicious data transfers to third-party buckets.
+Interface and gateway endpoints for AWS services that support endpoint policies accept a resource-based policy that restricts which principals, resources, or actions are accessible through the endpoint. Use them to scope access even when IAM policies on the caller's side would in principle be sufficient. A common pattern is restricting an S3 gateway endpoint to buckets in your own organization, which blocks accidental or malicious data transfers to third-party buckets.
+
+Two limits shape the design. Not every AWS service supports endpoint policies, and for a service that doesn't, the endpoint allows full access. An endpoint for an endpoint service other than an AWS service, such as one you publish behind a Network Load Balancer or a third-party SaaS offering, also allows full access, so a consumer can't attach an endpoint policy to restrict it. For those endpoints, control access with security groups on the endpoint network interfaces, the provider's allowed-principals list and connection acceptance, and authorization in the application itself. See [Control access to VPC endpoints using endpoint policies](https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-access.html) for the supported cases.
 
 ### When to use AWS PrivateLink
 
