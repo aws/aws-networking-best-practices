@@ -934,6 +934,22 @@ For new HTTP/HTTPS/gRPC service-to-service communication, VPC Lattice services p
 
 Gateway endpoints are free to create and use. Deploy them in every VPC that accesses S3 or DynamoDB, regardless of size or environment. The route table entry directs traffic through the AWS network, eliminating NAT gateway data processing charges for these high-traffic services. There is no downside to enabling them.
 
+#### Add an S3 interface endpoint for access from outside the VPC
+
+A gateway endpoint for Amazon S3 works only for resources inside the VPC whose route tables point to it. The [S3 documentation](https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html) states that gateway endpoints don't allow access from on-premises networks, from peered VPCs in other Regions, or through a transit gateway. A team that follows the gateway endpoint recommendation alone ends up with no private S3 path for on-premises, peered-VPC, or Transit Gateway traffic, and that traffic falls back to the internet or a NAT gateway.
+
+Use a gateway endpoint for in-VPC S3 traffic and an S3 interface endpoint for traffic that enters the VPC from outside, in the same VPC. The two types [can coexist in one VPC](https://docs.aws.amazon.com/AmazonS3/latest/userguide/privatelink-interface-endpoints.html). Decide these points when you add the interface endpoint:
+
+* **Name resolution.** Interface endpoints give S3 endpoint-specific DNS names, so callers outside the VPC either use those names or resolve the standard S3 names through the endpoint. For on-premises clients, forward the S3 DNS queries to an Amazon Route 53 inbound Resolver endpoint, because the Route 53 Resolver isn't reachable from outside the VPC. Configure the interface endpoint's private DNS so that only the inbound Resolver endpoint uses it, which keeps in-VPC traffic on the free gateway endpoint while on-premises queries resolve to the endpoint's private addresses.
+* **Resilience and placement.** Place the endpoint network interfaces in at least two Availability Zones, and only in the zones where callers exist, because each zone's interface adds an hourly charge. Zonal DNS names keep traffic in one zone where that matters.
+* **Access control.** Attach an endpoint policy and a bucket policy. The endpoint policy limits what callers can do through the endpoint, and the bucket policy can require requests to come through your endpoints, as in the [S3 bucket policy examples for VPC endpoints](https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-bucket-policies-vpc-endpoint.html).
+* **Cost.** Interface endpoints have hourly and per-GB charges, and gateway endpoints don't. See [AWS PrivateLink pricing](https://aws.amazon.com/privatelink/pricing/). Before you route large flows through the endpoint, reduce the data that crosses the boundary: stage or cache data near the compute instead of streaming the same objects repeatedly from on premises or another Region.
+* **IPv6.** Choose the endpoint's IP address type for the callers that use it, and test dual-stack callers against it.
+
+An HTTP proxy fleet in front of a gateway endpoint is the alternative that teams build instead. It adds operational overhead and requires client changes, and routing S3 traffic over the internet or a NAT gateway defeats the private path. Use the interface endpoint.
+
+***Key insight:*** *Gateway endpoints serve callers inside the VPC. Add an S3 interface endpoint, in the same VPC, for on-premises, peered-VPC, and Transit Gateway traffic, and reduce the data that crosses the boundary first.*
+
 #### Use Interface Endpoints for frequently accessed AWS services
 
 Reaching AWS APIs through a NAT gateway is a pattern to avoid: you pay NAT data processing for every call, and the path crosses the public endpoint instead of your private network. Use interface endpoints for services your workloads call routinely (STS, KMS, ECR, Systems Manager, CloudWatch Logs) and enable private DNS so applications pick up the private path without code changes.
@@ -954,7 +970,7 @@ Two limits shape the design. Not every AWS service supports endpoint policies, a
 
 AWS PrivateLink is relevant from day one in any AWS environment:
 
-* **Gateway endpoints for Amazon S3 and DynamoDB**: a baseline for every VPC. They're free and they eliminate NAT gateway data processing for those services.
+* **Gateway endpoints for Amazon S3 and DynamoDB**: a baseline for every VPC. They're free and they eliminate NAT gateway data processing for those services. They serve only callers inside the VPC; add an [S3 interface endpoint](#add-an-s3-interface-endpoint-for-access-from-outside-the-vpc) for traffic that enters from outside.
 * **Interface endpoints for AWS services**: as soon as you have private subnets that need to reach AWS APIs without NAT gateway.
 * **Interface endpoints for third-party SaaS**: when a Marketplace provider exposes its service through PrivateLink and you want private access from your VPCs.
 * **Endpoint services (exposing your own services)**: when you need private access to a specific service for a known set of consumer accounts, the service is backed by an NLB or GWLB, and you need ENI-level integration in the consumer VPC.
@@ -1161,7 +1177,7 @@ Organizations building a new multi-account AWS network have the opportunity to s
 1. **Network backbone**: AWS Cloud WAN provides centralized, policy-driven network management across Regions and accounts from day one, avoiding the need to stitch together individual Transit Gateways later.
 2. **Service communication**: VPC Lattice services let application teams connect HTTP/HTTPS/gRPC workloads across VPCs and accounts with IAM auth policies and traffic management, without waiting for network-level changes.
 3. **Private resource access**: VPC Resources expose databases, caches, and on-premises endpoints to consumer VPCs and accounts through service networks, with overlapping CIDRs supported and no NLB to maintain (for single, group, and ARN configurations; CIDR-range configurations are reached directly through a tunnel endpoint rather than a service network).
-4. **AWS service access**: PrivateLink gateway endpoints for S3 and DynamoDB in every VPC (free), plus interface endpoints for frequently used AWS services in private subnets.
+4. **AWS service access**: PrivateLink gateway endpoints for S3 and DynamoDB in every VPC (free), plus interface endpoints for frequently used AWS services in private subnets, and an [S3 interface endpoint](#add-an-s3-interface-endpoint-for-access-from-outside-the-vpc) where on-premises, peered-VPC, or Transit Gateway traffic needs a private S3 path.
 5. **Targeted connections**: VPC Peering for specific VPC pairs where direct low-latency or high-throughput communication justifies a dedicated connection.
 
 ### Existing environments
