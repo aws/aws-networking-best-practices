@@ -1290,6 +1290,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#tls-inspection-for-egress" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TLS inspection for egress
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#workload-aware-egress" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2069,6 +2080,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#tls-inspection-for-egress" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TLS inspection for egress
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#workload-aware-egress" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2309,7 +2331,7 @@
 <tr>
 <td><strong>Domain-based in the data path (Network Firewall, routed or <abbr title="Network Address Translation">NAT</abbr>/Proxy)</strong></td>
 <td>Catches connections regardless of how the IP was resolved; with resolved IP validation, covers non-<abbr title="Transport Layer Security">TLS</abbr> protocols and resists SNI spoofing</td>
-<td>Adds inspection cost; URL paths need <abbr title="Transport Layer Security">TLS</abbr> inspection; <abbr title="Network Address Translation">NAT</abbr>/Proxy needs client proxy settings; resolved IP validation needs a dedicated <abbr title="Domain Name System">DNS</abbr> Firewall rule group and zone-aligned routing (see <a href="#roll-out-resolved-ip-validation-in-alert-mode">Roll out resolved IP validation in alert mode</a>)</td>
+<td>Adds inspection cost; URL paths need <a href="#decrypt-only-the-flows-that-need-content-inspection"><abbr title="Transport Layer Security">TLS</abbr> inspection</a>; <abbr title="Network Address Translation">NAT</abbr>/Proxy needs client proxy settings; resolved IP validation needs a dedicated <abbr title="Domain Name System">DNS</abbr> Firewall rule group and zone-aligned routing (see <a href="#roll-out-resolved-ip-validation-in-alert-mode">Roll out resolved IP validation in alert mode</a>)</td>
 </tr>
 </tbody>
 </table>
@@ -2347,6 +2369,26 @@
 </ul>
 <h4 id="deploy-managed-domain-lists-for-threat-intelligence">Deploy managed domain lists for threat intelligence<a class="headerlink" href="#deploy-managed-domain-lists-for-threat-intelligence" title="Permanent link">&para;</a></h4>
 <p>AWS provides <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-dns-firewall-managed-domain-lists.html">managed domain lists</a> for <abbr title="Domain Name System">DNS</abbr> Firewall that cover known malware domains, botnet C2 infrastructure, and newly observed domains. Enable these as a baseline block list in every <abbr title="Virtual Private Cloud">VPC</abbr>, even when you also run allow-list mode on specific workloads. The managed lists are updated by AWS threat intelligence and require no maintenance from your team.</p>
+<h3 id="tls-inspection-for-egress"><abbr title="Transport Layer Security">TLS</abbr> inspection for egress<a class="headerlink" href="#tls-inspection-for-egress" title="Permanent link">&para;</a></h3>
+<p>Network Firewall filters egress on the <abbr title="Transport Layer Security">TLS</abbr> SNI without decrypting it, so destination allow-listing works on encrypted traffic as it is. <abbr title="Transport Layer Security">TLS</abbr> inspection adds visibility into HTTP headers, full URLs, and payload content for the flows that need it. It is an addition to allow-listing, not a prerequisite for it, and turning it on for all outbound traffic brings a client trust-store rollout and broken connections for workloads that only needed domain filtering.</p>
+<h4 id="default-to-domain-allow-listing-without-decryption">Default to domain allow-listing without decryption<a class="headerlink" href="#default-to-domain-allow-listing-without-decryption" title="Permanent link">&para;</a></h4>
+<p>Network Firewall filters on the <abbr title="Transport Layer Security">TLS</abbr> SNI without decrypting the connection, so a default-deny policy that allows named domains works on encrypted traffic as it is. Destination allow-listing with default-deny is the primary egress control, and it covers most egress requirements. Pair it with <a href="#use-dns-firewall-in-allow-list-mode-for-sensitive-workloads"><abbr title="Domain Name System">DNS</abbr> Firewall</a> and <a href="#roll-out-resolved-ip-validation-in-alert-mode">resolved IP validation</a>, so that a client can't send an allowed SNI to an unapproved IP address.</p>
+<p>Don't treat content inspection as the main egress control. Network Firewall has no classifier-based data loss prevention. Suricata content rules match patterns, not data types. The layered controls available are default-deny allow-listing, resolved IP validation, selective <abbr title="Transport Layer Security">TLS</abbr> inspection with Suricata content rules, <abbr title="Domain Name System">DNS</abbr> Firewall, and <a href="https://docs.aws.amazon.com/whitepapers/latest/building-a-data-perimeter-on-aws/building-a-data-perimeter-on-aws.html">data perimeters</a> for AWS service traffic. A design that relies on payload matching, or on SNI allow-listing without resolved IP validation, is missing parts of this layering.</p>
+<h4 id="decrypt-only-the-flows-that-need-content-inspection">Decrypt only the flows that need content inspection<a class="headerlink" href="#decrypt-only-the-flows-that-need-content-inspection" title="Permanent link">&para;</a></h4>
+<p>Enable egress <abbr title="Transport Layer Security">TLS</abbr> inspection only when a regulatory or security requirement means the firewall must see inside the encrypted traffic. Scope the <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/creating-tls-configuration.html"><abbr title="Transport Layer Security">TLS</abbr> inspection configuration</a> to the source address ranges of the workloads that carry those flows and to the destination ports in use, usually <abbr title="Transmission Control Protocol">TCP</abbr> 443. Scope entries are address ranges, so list the <abbr title="Internet Protocol version 6">IPv6</abbr> prefixes of those workloads as well as the <abbr title="Internet Protocol version 4">IPv4</abbr> prefixes: an <abbr title="Internet Protocol version 4">IPv4</abbr>-only scope silently leaves <abbr title="Internet Protocol version 6">IPv6</abbr> egress from dual-stack workloads outside the decryption scope. The scope covers <abbr title="Transmission Control Protocol">TCP</abbr> only and QUIC over <abbr title="User Datagram Protocol">UDP</abbr> isn't inspected, so block <abbr title="User Datagram Protocol">UDP</abbr> 443 for in-scope sources so that clients fall back to <abbr title="Transmission Control Protocol">TCP</abbr>, because an in-scope workload that uses QUIC bypasses decryption entirely.</p>
+<p>The narrowest scope is by domain, and it is available on a <abbr title="Network Address Translation">NAT</abbr>/Proxy firewall in explicit proxy mode. A <a href="https://docs.aws.amazon.com/network-firewall/latest/APIReference/API_ServerCertificateScope.html">scope can match domains</a> by the host name in the client's HTTP CONNECT request and set its decryption action to decrypt or bypass, so you decrypt only the domains that need content inspection. Domain matching applies only to proxy mode firewalls, and traffic that reaches a firewall by other paths is scoped by source, destination, and port as above.</p>
+<p>Don't use a catch-all scope of any source and any destination. A catch-all extends the trust-store distribution and the breakage risk to every workload, including those that only need domain filtering. The firewall also drops non-<abbr title="Transport Layer Security">TLS</abbr> traffic that matches the scope, so a scope that includes a plain HTTP port breaks that traffic.</p>
+<h4 id="plan-the-trust-rule-and-breakage-impact-before-you-enable-tls-inspection">Plan the trust, rule, and breakage impact before you enable <abbr title="Transport Layer Security">TLS</abbr> inspection<a class="headerlink" href="#plan-the-trust-rule-and-breakage-impact-before-you-enable-tls-inspection" title="Permanent link">&para;</a></h4>
+<p>Most of these items are failure modes that appear only after inspection is on, and one is a charge:</p>
+<ul>
+<li><strong>Certificate and trust.</strong> Outbound inspection needs a CA certificate and private key imported into AWS Certificate Manager, and every client in scope must trust that CA. Decide who issues the CA, how every client class receives it, and how it rotates, because the choice is hard to change after rollout. See the <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-certificate-requirements.html">certificate requirements</a>.</li>
+<li><strong>Rule writing.</strong> After decryption, the <code>tls.sni</code> keyword still matches, but the other <abbr title="Transport Layer Security">TLS</abbr> keywords no longer match in-scope traffic. Write content rules against the inner protocol, such as an HTTP header. See the <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-considerations.html"><abbr title="Transport Layer Security">TLS</abbr> inspection considerations</a>.</li>
+<li><strong>Unsupported traffic.</strong> Traffic that uses Encrypted Client Hello isn't supported, and the firewall resets connections whose ClientHello carries no server name. Keep the workloads that use them out of scope. See the <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-considerations.html"><abbr title="Transport Layer Security">TLS</abbr> inspection considerations</a> for the full set of traffic that the firewall drops or doesn't decrypt.</li>
+<li><strong>Change window.</strong> Adding a <abbr title="Transport Layer Security">TLS</abbr> inspection configuration to a firewall drops the matching in-flight connections, so schedule the change.</li>
+<li><strong>Latency and charges.</strong> Decryption adds latency to each new connection. <abbr title="Transport Layer Security">TLS</abbr> inspection adds an hourly Advanced Inspection charge per Availability Zone on the firewalls that use it, on top of standard endpoint hours and data processing (see <a href="https://aws.amazon.com/network-firewall/pricing/">Network Firewall pricing</a>). The charge follows which firewalls have inspection enabled, not how much traffic is in scope, so enable it only on the firewalls whose traffic needs it. Test latency against your workloads before you enable it.</li>
+</ul>
+<p>For a step-by-step walkthrough, see <a href="https://aws.amazon.com/blogs/security/tls-inspection-configuration-for-encrypted-egress-traffic-and-aws-network-firewall"><abbr title="Transport Layer Security">TLS</abbr> inspection configuration for encrypted egress traffic and AWS Network Firewall</a>.</p>
+<p><strong><em>Key insight:</em></strong> <em>Allow-list destinations first and decrypt second. Decrypt only the flows that have a stated reason to be inspected, and scope the configuration to exactly those flows.</em></p>
 <h3 id="workload-aware-egress">Workload-aware egress<a class="headerlink" href="#workload-aware-egress" title="Permanent link">&para;</a></h3>
 <p>A <abbr title="Classless Inter-Domain Routing">CIDR</abbr> says where traffic came from, not which workload sent it. A rule that allows <code>api.payments.example.com</code> for a <abbr title="Virtual Private Cloud">VPC</abbr> <abbr title="Classless Inter-Domain Routing">CIDR</abbr> allows it for every workload in that <abbr title="Virtual Private Cloud">VPC</abbr>. Network Firewall can match on the sending workload instead; which source to use depends on what separates the workload from its neighbors and how egress reaches the firewall.</p>
 <h4 id="match-egress-on-resource-context-behind-a-transit-gateway">Match egress on resource context behind a transit gateway<a class="headerlink" href="#match-egress-on-resource-context-behind-a-transit-gateway" title="Permanent link">&para;</a></h4>
@@ -2513,7 +2555,7 @@
 <ul>
 <li>Workloads connect to hardcoded IPs (use Network Firewall)</li>
 <li>You need payload inspection or IPS signatures (use Network Firewall)</li>
-<li>You need to filter by URL path, not just domain (use Network Firewall with <abbr title="Transport Layer Security">TLS</abbr> inspection; a <abbr title="Network Address Translation">NAT</abbr>/Proxy firewall can scope decryption to the domains that need it, but <abbr title="Transport Layer Security">TLS</abbr> inspection doesn't work through <abbr title="Virtual Private Cloud">VPC</abbr> endpoint associations in other accounts)</li>
+<li>You need to filter by URL path, not just domain (use Network Firewall with <abbr title="Transport Layer Security">TLS</abbr> inspection; see <a href="#decrypt-only-the-flows-that-need-content-inspection">Decrypt only the flows that need content inspection</a>). A <abbr title="Network Address Translation">NAT</abbr>/Proxy firewall in explicit proxy mode can scope decryption to the domains that need it. <abbr title="Transport Layer Security">TLS</abbr> inspection doesn't work through <abbr title="Virtual Private Cloud">VPC</abbr> endpoint associations in other accounts</li>
 </ul>
 <p><strong>AWS Network Firewall</strong> is the right choice when:</p>
 <ul>
@@ -2531,6 +2573,18 @@
 <li>The workload has no internet egress (no traffic to inspect)</li>
 <li>Budget constraints make per-endpoint-hour charges prohibitive (use <abbr title="Domain Name System">DNS</abbr> Firewall as primary)</li>
 <li>As a <abbr title="Network Address Translation">NAT</abbr>/Proxy firewall, when the destination must see the client source IP or the firewall must attach to a transit gateway or AWS Cloud WAN (use a routed firewall)</li>
+</ul>
+<p><strong>Egress <abbr title="Transport Layer Security">TLS</abbr> inspection</strong> is the right choice when:</p>
+<ul>
+<li>A regulatory or security requirement means the firewall must see inside the encrypted traffic</li>
+<li>The flows that need inspection come from identifiable workloads, so the scope can name their source ranges and destination ports</li>
+<li>You can distribute the signing CA to every client in scope before you enable it</li>
+</ul>
+<p>Egress <abbr title="Transport Layer Security">TLS</abbr> inspection is <strong>not the right choice</strong> when:</p>
+<ul>
+<li>Domain allow-listing on the SNI with default-deny, <abbr title="Domain Name System">DNS</abbr> Firewall, and resolved IP validation already meet the requirement (the default)</li>
+<li>Clients pin certificates, use mutual <abbr title="Transport Layer Security">TLS</abbr>, or use Encrypted Client Hello. Keep them out of scope unless testing shows they work, because the firewall presents its own certificate to the client and doesn't pass a client certificate on to the destination</li>
+<li>You would apply it to all outbound traffic with a catch-all scope instead of the specific flows that need it</li>
 </ul>
 <p><strong><abbr title="Virtual Private Cloud">VPC</abbr> Endpoints</strong> are the right choice when:</p>
 <ul>
@@ -2666,6 +2720,12 @@
 <p><a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/container-associations.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Container associations documentation</a></p>
 </li>
 <li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>Network Firewall <abbr title="Transport Layer Security">TLS</abbr> inspection</strong></p>
+<hr />
+<p><abbr title="Transport Layer Security">TLS</abbr> inspection configurations, certificate requirements, scope, and the considerations and limitations that apply to decrypted traffic.</p>
+<p><a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-configurations.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> <abbr title="Transport Layer Security">TLS</abbr> inspection documentation</a></p>
+</li>
+<li>
 <p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>AWS Firewall Manager</strong></p>
 <hr />
 <p>Centralized security policy management across AWS Organizations for AWS <abbr title="Web Application Firewall">WAF</abbr>, Network Firewall, <abbr title="Domain Name System">DNS</abbr> Firewall, and security groups.</p>
@@ -2729,7 +2789,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 7, 2026 21:34:52 UTC">December 7, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 14, 2026 23:16:11 UTC">December 14, 2026</span>
   </span>
 
     
