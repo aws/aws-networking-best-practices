@@ -1334,6 +1334,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#rule-rollout-and-audit-evidence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rule rollout and audit evidence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ipv6-egress-security" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2124,6 +2135,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#rule-rollout-and-audit-evidence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rule rollout and audit evidence
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ipv6-egress-security" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2343,7 +2365,7 @@
 <li><strong>Clients that resolve elsewhere</strong> — custom <abbr title="Domain Name System">DNS</abbr> servers, <abbr title="Domain Name System">DNS</abbr>-over-HTTPS, and hardcoded IPs fail validation; exempt legitimate cases with the bypass or source ranges.</li>
 <li><strong>Availability Zones</strong> — keep traffic on the firewall endpoint in its own zone, or use a transit gateway-attached firewall. Confirm <code>DnsAzUnavailableFlows</code> is zero before adding resolved-domain rules: in unsupported zones they drop all the traffic they inspect.</li>
 </ul>
-<p>The feature has no additional charge, is available in commercial Regions that offer both Network Firewall and <abbr title="Domain Name System">DNS</abbr> Firewall, and works regardless of IP version.</p>
+<p>The feature has no additional charge, is available in commercial Regions that offer both Network Firewall and <abbr title="Domain Name System">DNS</abbr> Firewall, and works regardless of IP version. The same alert-first discipline applies to every new blocking rule; see <a href="#roll-out-new-blocking-rules-in-a-non-enforcing-action-first">Roll out new blocking rules in a non-enforcing action first</a>.</p>
 <h4 id="use-dns-firewall-in-allow-list-mode-for-sensitive-workloads">Use <abbr title="Domain Name System">DNS</abbr> Firewall in allow-list mode for sensitive workloads<a class="headerlink" href="#use-dns-firewall-in-allow-list-mode-for-sensitive-workloads" title="Permanent link">&para;</a></h4>
 <p>For workloads that handle sensitive data or operate in regulated environments, configure <abbr title="Domain Name System">DNS</abbr> Firewall with an explicit allow list of permitted domains and block everything else. This inverts the default: instead of blocking known-bad domains (which requires keeping up with threat intelligence), you permit only known-good domains and deny the rest.</p>
 <p>Allow-list mode is operationally heavier — every new external dependency requires a rule update — but it eliminates entire categories of exfiltration risk. Pair it with a self-service process for application teams to request domain additions through your change management system.</p>
@@ -2469,6 +2491,69 @@
 </table>
 <p>Firewall Manager's priority ordering makes this layering work: central baseline rules evaluate first, application-team rules layer on top without overriding the baseline, and, in allow-list mode, a central block-all rule evaluates last.</p>
 <p>The block-all rule in allow-list mode must have a higher priority number than every allow rule, including the allow rules that application teams add, or it blocks them. In a <a href="https://docs.aws.amazon.com/waf/latest/developerguide/dns-firewall-policies.html">Firewall Manager <abbr title="Domain Name System">DNS</abbr> Firewall policy</a>, put threat blocks in a first rule group and the block-all rule in a last rule group: first rule groups run before the rule groups that account owners associate, and last rule groups run after them, so application-team allow rules always run in between. A last rule group cannot be moved ahead of other groups, so it cannot hold threat rules that must run before the allow list. When rule groups arrive through different Profiles, priority within one Profile does not order a group against a group in another Profile. See <a href="#build-the-allow-list-with-an-automated-allowlist-rule">Build the allow list with an Automated Allowlist rule</a> for the ordering.</p>
+<h3 id="rule-rollout-and-audit-evidence">Rule rollout and audit evidence<a class="headerlink" href="#rule-rollout-and-audit-evidence" title="Permanent link">&para;</a></h3>
+<h4 id="roll-out-new-blocking-rules-in-a-non-enforcing-action-first">Roll out new blocking rules in a non-enforcing action first<a class="headerlink" href="#roll-out-new-blocking-rules-in-a-non-enforcing-action-first" title="Permanent link">&para;</a></h4>
+<p>Deploy every new blocking rule in its non-enforcing action, and change it to enforce only after the logs show it is safe. Egress deny rules that go straight to drop break dependencies that nobody documented, such as package repositories, SaaS APIs, and certificate revocation endpoints, and the outage appears in production because the rule worked as written. AWS <abbr title="Web Application Firewall">WAF</abbr> already follows this discipline in <a href="../perimeter-inbound/#start-with-aws-managed-rule-groups-then-layer-custom-rules">Start with AWS Managed Rule Groups, then layer custom rules</a>. The same applies to Network Firewall and <abbr title="Domain Name System">DNS</abbr> Firewall.</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Non-enforcing action</th>
+<th>What to review during the window</th>
+<th>Then enforce by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>AWS <abbr title="Web Application Firewall">WAF</abbr></strong></td>
+<td>Count</td>
+<td>AWS <abbr title="Web Application Firewall">WAF</abbr> logs</td>
+<td>Changing the rule action to block</td>
+</tr>
+<tr>
+<td><strong>Network Firewall deny rules that you write</strong></td>
+<td>The alert action on the rule</td>
+<td>Alert logs and flow logs</td>
+<td>Changing the rule action from alert to drop</td>
+</tr>
+<tr>
+<td><strong>Network Firewall default-deny allow list</strong></td>
+<td>The alert form of the stateful default action (<code>aws:alert_established</code>, or <code>aws:alert_strict</code>; strict rule order only), or an <code>ALERTLIST</code> domain list rule group</td>
+<td>Alert logs and flow logs, for the destinations that the default action would block</td>
+<td>Adding the legitimate destinations to the allow list, then changing the default action to its drop form (<code>aws:drop_established</code> or <code>aws:drop_strict</code>)</td>
+</tr>
+<tr>
+<td><strong>Network Firewall managed rule groups</strong></td>
+<td>The <a href="https://docs.aws.amazon.com/network-firewall/latest/APIReference/API_StatefulRuleGroupOverride.html">drop-to-alert override</a></td>
+<td>Alert logs</td>
+<td>Removing the override</td>
+</tr>
+<tr>
+<td><strong>Network Firewall Next Generation policy</strong></td>
+<td><a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-policy-v2-policy-mode.html">Monitor mode</a> for the whole policy</td>
+<td>Alert logs and the <code>FirewallDefaultActionApplied</code> metric</td>
+<td>Switching the policy to enforce mode</td>
+</tr>
+<tr>
+<td><strong><abbr title="Domain Name System">DNS</abbr> Firewall</strong></td>
+<td>The Alert action, which allows the query and logs it</td>
+<td><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-query-logs.html">Resolver query logs</a></td>
+<td>Changing the action to Block</td>
+</tr>
+</tbody>
+</table>
+<p>These conditions decide whether the window produces usable evidence:</p>
+<ul>
+<li><strong>Enable the logs before the window starts.</strong> <abbr title="Domain Name System">DNS</abbr> Firewall alerts appear only in Resolver query logs, and Network Firewall alerts appear only when alert logging is configured. A window without logs shows nothing, and silence reads as safety.</li>
+<li><strong>Size the window to your traffic cycles.</strong> Cover month-end jobs, patch windows, and other periodic dependencies. One to two weeks is a reasonable default, and a weekly or monthly job can need longer.</li>
+<li><strong>Observe production traffic, not only staging.</strong> Staging rarely reproduces production egress patterns, so it misses real destinations.</li>
+<li><strong>Know what monitor mode still enforces.</strong> Monitor mode on a Next Generation policy doesn't drop traffic for your rules, but certificate revocation checks with a Drop or Reject action, resolved IP validation with its configured action, <abbr title="Transport Layer Security">TLS</abbr> connections in the scope of a <abbr title="Transport Layer Security">TLS</abbr> inspection configuration with a missing or mismatched server name, and some PostgreSQL connections still block. Monitor mode also approximates enforce mode without reproducing it: a flow that a firewall rule would block skips later rules and the IPS engine, and IPS pass actions are logged as alerts, so monitor logs don't match enforce logs flow for flow. It is a whole-policy switch, so use the alert action to trial one new rule on a live policy, and use monitor mode for a new or migrated policy. See <a href="#roll-out-resolved-ip-validation-in-alert-mode">Roll out resolved IP validation in alert mode</a>.</li>
+<li><strong>Keep the rollback to one change.</strong> Define the action as a single value in infrastructure as code, so reverting a rule that breaks a dependency is a one-line change that goes through the normal pipeline.</li>
+</ul>
+<p>Rules that respond to an active incident or a confirmed threat are the exception: enforce them immediately and review the logs afterward.</p>
+<h4 id="keep-the-observation-logs-as-audit-evidence">Keep the observation logs as audit evidence<a class="headerlink" href="#keep-the-observation-logs-as-audit-evidence" title="Permanent link">&para;</a></h4>
+<p>The alert and flow logs from the window show which traffic the rule would have blocked, and the approval to enforce is the decision those logs justify. Store them in Amazon <abbr title="Simple Storage Service">S3</abbr> for the retention period that your compliance requirements set, alongside the change record that approved enforcement. Teams that discard these logs cannot show an auditor what a blocking rule had been tested against. Logs carry their own storage and processing cost, so enable only the log types that the review needs (alert, flow, or <abbr title="Transport Layer Security">TLS</abbr>) and expire them with a lifecycle policy once the retention period ends. If the window ran in monitor mode, the logs are an approximation of enforce-mode behavior, and an auditor will ask about that.</p>
+<p><strong><em>Key insight:</em></strong> <em>Every new blocking rule starts in a non-enforcing action. The logs from that window are both the test result and the evidence that justified enforcement.</em></p>
 <h3 id="ipv6-egress-security"><abbr title="Internet Protocol version 6">IPv6</abbr> egress security<a class="headerlink" href="#ipv6-egress-security" title="Permanent link">&para;</a></h3>
 <h4 id="apply-security-group-outbound-rules-for-ipv6-traffic">Apply security group outbound rules for <abbr title="Internet Protocol version 6">IPv6</abbr> traffic<a class="headerlink" href="#apply-security-group-outbound-rules-for-ipv6-traffic" title="Permanent link">&para;</a></h4>
 <p>The <a href="https://docs.aws.amazon.com/vpc/latest/userguide/egress-only-internet-gateway.html">egress-only internet gateway</a> allows outbound <abbr title="Internet Protocol version 6">IPv6</abbr> traffic and blocks unsolicited inbound — it is the <abbr title="Internet Protocol version 6">IPv6</abbr> equivalent of a <abbr title="Network Address Translation">NAT</abbr> gateway's one-way behavior. But it does not filter outbound traffic. Security groups remain the first control: restrict outbound <abbr title="Internet Protocol version 6">IPv6</abbr> rules to the ports and protocols the workload actually needs, just as you do for <abbr title="Internet Protocol version 4">IPv4</abbr>.</p>
@@ -2789,7 +2874,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 14, 2026 23:16:11 UTC">December 14, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 14, 2026 22:40:54 UTC">December 14, 2026</span>
   </span>
 
     
