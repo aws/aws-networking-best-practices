@@ -189,6 +189,10 @@ Network Firewall evaluates stateless rules first (fast, per-packet, no connectio
 
 This separation is about inspection behavior and rule design, not standard traffic-processing price. AWS Network Firewall charges for provisioned endpoint hours and gigabytes processed, regardless of whether stateless or stateful rules evaluate the traffic; additional charges may apply for features such as TLS inspection or active threat defense. See [AWS Network Firewall pricing](https://aws.amazon.com/network-firewall/pricing/).
 
+#### Roll out new stateful drop rules in the alert action first
+
+Deploy new stateful drop rules in the alert action first, and for an allow-list policy start the stateful default action in its alert form before you change it to drop. Enforce only after the alert and flow logs show that no legitimate traffic matches, because a drop that matches an undocumented dependency breaks it immediately. See [Roll out new blocking rules in a non-enforcing action first](outbound.md#roll-out-new-blocking-rules-in-a-non-enforcing-action-first) for the window, the logs, and the exceptions.
+
 ### Gateway Load Balancer and third-party firewalls
 
 #### Use GWLB when your organization requires specific vendor capabilities
