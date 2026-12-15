@@ -156,7 +156,7 @@ AWS Network Firewall provides managed stateful and stateless inspection between 
 
 The typical deployment for inbound inspection places firewall endpoints between the internet gateway and the public subnets hosting your load balancers. The IGW edge route table directs incoming traffic to the firewall endpoint in the same Availability Zone, and the firewall endpoint's subnet route table forwards inspected traffic to the workload subnets. For the full architectural context on where Network Firewall fits in your ingress and egress paths (centralized vs. per-VPC placement, cost trade-offs, and integration with Transit Gateway or AWS Cloud WAN), see [Internet Connectivity](../connectivity/internet.md).
 
-For egress, Network Firewall domain filtering becomes a default-deny control only with the right policy defaults. See [Make egress default-deny with a domain allow-list and the server-directed drop default](outbound.md#make-egress-default-deny-with-a-domain-allow-list-and-the-server-directed-drop-default).
+For egress, Network Firewall domain filtering becomes a default-deny control only with the right default action: the firewall engine's drop default in a Next Generation policy, or a strict-order policy with an established-only default drop action in a Classic policy. See [Make egress default-deny with a domain allow-list](outbound.md#make-egress-default-deny-with-a-domain-allow-list).
 
 #### Choose between centralized and per-VPC inspection deliberately
 
