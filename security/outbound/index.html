@@ -2379,6 +2379,52 @@
 </tr>
 </tbody>
 </table>
+<h4 id="make-egress-default-deny-with-a-domain-allow-list">Make egress default-deny with a domain allow-list<a class="headerlink" href="#make-egress-default-deny-with-a-domain-allow-list" title="Permanent link">&para;</a></h4>
+<p>Make egress default-deny and allow only the domains that workloads need. A list of known-good domains is achievable and changes slowly. A list of every bad destination is not, and a block list leaves exfiltration to arbitrary new hosts open. Network Firewall domain filtering supplies the enforcement point, but it becomes a default-deny control only when the policy is built the following way. The steps describe a Next Generation policy first, because AWS recommends it for new firewalls, and then the Classic strict-order equivalent for existing firewalls.</p>
+<ol>
+<li><strong>Choose the policy type and the default action.</strong></li>
+<li><strong>Next Generation policy:</strong> the firewall engine is drop by default, so traffic that no allow rule matches is dropped and the <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-policy-v2-default-action.html">firewall default action</a> stays at Drop. Write allow rules for the domains and let the default action handle the rest.</li>
+<li><strong>Classic policy:</strong> use strict rule order, with Drop established plus Alert established as the default for domain-list allow-lists, which the <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/suricata-rule-evaluation-order.html">documentation</a> recommends for strict-order domain list rule groups. Pair each drop action with the matching alert action, because the console doesn't allow mixing the established variants with the Application variants, and without the alert action default drops aren't logged. Use the Application drop established (server-directed only) variant instead when workloads use server-first protocols such as SSH, SMTP, or FTP banners, or when application-layer rules match data that spans several packets, because it holds the decision until the <abbr title="Transport Layer Security">TLS</abbr> SNI or HTTP Host header arrives.</li>
+<li><strong>Don't use Drop all.</strong> It drops the <abbr title="Transmission Control Protocol">TCP</abbr> handshake before the SNI arrives, so no domain allow rule ever matches and allowed domains time out.</li>
+<li><strong>Plan for <abbr title="User Datagram Protocol">UDP</abbr> and <abbr title="Internet Control Message Protocol">ICMP</abbr> traffic.</strong> Every established-only default drops <abbr title="User Datagram Protocol">UDP</abbr> and <abbr title="Internet Control Message Protocol">ICMP</abbr> regardless of direction, because there is no established state for the domain rules to wait on. NTP, <abbr title="Domain Name System">DNS</abbr> to resolvers other than Route 53 Resolver, and QUIC need explicit pass rules or a deliberate block. This is the first thing that breaks after go-live.</li>
+<li><strong>Allow the required domains on both <code>tls.sni</code> and <code>http.host</code>, and build the first list from observed traffic.</strong> <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/reporting.html">Traffic analysis mode</a> reports HTTP and HTTPS domains only. Collection starts when you enable it, the documentation suggests waiting 30 days for a full report, and you can generate one report per traffic type per 30 days, so put that cadence in the rollout plan. Take non-HTTP egress such as SSH, SFTP, and SMTP from <abbr title="Virtual Private Cloud">VPC</abbr> Flow Logs, and the <abbr title="Domain Name System">DNS</abbr> side from <a href="#build-the-allow-list-with-an-automated-allowlist-rule">Build the allow list with an Automated Allowlist rule</a>. Review the observed domains against what each team says it needs, because the observed list includes whatever an existing compromise already contacts.</li>
+<li><strong>Run the alert default first, then add the drop.</strong> In a default-deny design the allow rules aren't the ones to observe. The blocking rule is the default action, so run the policy with the alert default action (Alert in a Next Generation policy, or the alert variant in a Classic policy) and no drop default, review what it would drop, and then add the drop. For a new or migrated Next Generation policy, monitor mode is the whole-policy alternative. See <a href="#roll-out-new-blocking-rules-in-a-non-enforcing-action-first">Roll out new blocking rules in a non-enforcing action first</a>.</li>
+<li><strong>Add resolved IP validation with resolved-domain rules.</strong> An allowed name in the SNI doesn't guarantee that the client connects to that name's address. <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/route53-resolved-ip-validation.html">Resolved IP validation</a> checks that Route 53 Resolver returned the destination IP address, and it works without <abbr title="Transport Layer Security">TLS</abbr> inspection. Validation is scoped to the Availability Zone, and only a firewall attached natively to a transit gateway carries the client's zone, so a centralized design needs that attachment type or a distributed firewall in each <abbr title="Virtual Private Cloud">VPC</abbr>. In other centralized designs, confirm that <code>DnsAzUnavailableFlows</code> stays at zero in alert mode before you enforce, because flows that reach the firewall from another zone can't be validated. See <a href="#roll-out-resolved-ip-validation-in-alert-mode">Roll out resolved IP validation in alert mode</a>.</li>
+<li><strong>Keep <abbr title="Domain Name System">DNS</abbr> Firewall as the first and cheapest layer, but never the only one</strong>, as described in <a href="#use-dns-firewall-in-allow-list-mode-for-sensitive-workloads">Use <abbr title="Domain Name System">DNS</abbr> Firewall in allow-list mode for sensitive workloads</a>.</li>
+<li><strong>Add content inspection only where a requirement calls for it.</strong> Allow-listing is the primary control and <abbr title="Transport Layer Security">TLS</abbr> inspection is an addition to it. See <a href="#default-to-domain-allow-listing-without-decryption">Default to domain allow-listing without decryption</a> and <a href="#decrypt-only-the-flows-that-need-content-inspection">Decrypt only the flows that need content inspection</a>, and use <abbr title="Virtual Private Cloud">VPC</abbr> endpoints and data perimeters for AWS service traffic.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Alternative</th>
+<th>Why it isn't the default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Block list of known-bad domains</strong></td>
+<td>Can't keep up with new destinations, and leaves exfiltration to arbitrary hosts open</td>
+</tr>
+<tr>
+<td><strong><abbr title="Domain Name System">DNS</abbr> Firewall only</strong></td>
+<td>Cheap and broad, but clients with hardcoded IP addresses or <abbr title="Domain Name System">DNS</abbr> over HTTPS bypass it</td>
+</tr>
+<tr>
+<td><strong>SNI-only allow-listing</strong></td>
+<td>A client can send an allowed name in the SNI and connect to a different address; resolved IP validation closes this without decryption</td>
+</tr>
+<tr>
+<td><strong>Content inspection as the primary control</strong></td>
+<td>Network Firewall has no classifier-based data loss prevention, so content rules add to the allow-list rather than replace it (see <a href="#default-to-domain-allow-listing-without-decryption">Default to domain allow-listing without decryption</a>)</td>
+</tr>
+<tr>
+<td><strong>Drop all as the default action</strong></td>
+<td>Drops the handshake before the SNI arrives, so allow rules never match</td>
+</tr>
+</tbody>
+</table>
+<p>Both address families need the same policy. The domain rules match on names and apply to <abbr title="Internet Protocol version 4">IPv4</abbr> and <abbr title="Internet Protocol version 6">IPv6</abbr> traffic alike, but a centralized <abbr title="Network Address Translation">NAT</abbr>/Proxy design uses <abbr title="Internet Protocol version 4">IPv4</abbr> <abbr title="Network Address Translation">NAT</abbr>, so confirm that <abbr title="Internet Protocol version 6">IPv6</abbr> traffic reaches a firewall endpoint too (see <a href="#understand-that-there-is-no-managed-nat66">Understand that there is no managed NAT66</a>).</p>
+<p><strong><em>Key insight:</em></strong> <em>Destination allow-listing with a default-deny policy is the primary egress control. <abbr title="Domain Name System">DNS</abbr> Firewall, resolved IP validation, and selective content inspection each cover a gap that the allow-list leaves, and none of them replaces it.</em></p>
 <h4 id="roll-out-resolved-ip-validation-in-alert-mode">Roll out resolved IP validation in alert mode<a class="headerlink" href="#roll-out-resolved-ip-validation-in-alert-mode" title="Permanent link">&para;</a></h4>
 <p>When enforced, resolved IP validation blocks connections to any IP address that Route 53 Resolver didn't return, including legitimate ones. Check these before you enforce it:</p>
 <ul>
@@ -2964,7 +3010,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 14, 2026 22:40:54 UTC">December 14, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 19:16:52 UTC">December 15, 2026</span>
   </span>
 
     
