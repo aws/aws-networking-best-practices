@@ -108,7 +108,7 @@ On a NAT/Proxy firewall, the proxy resolves each destination instead of the clie
 | --- | --- | --- |
 | **IP-based (security groups, NACLs)** | Zero cost, always available, no additional service needed | IPs change, CDNs share IPs, impossible to maintain for SaaS destinations |
 | **Domain-based at DNS (DNS Firewall)** | Low cost, prevents connection before it starts, covers all protocols | Bypassed by hardcoded IPs, DNS-over-HTTPS, or IP-literal URLs |
-| **Domain-based in the data path (Network Firewall, routed or NAT/Proxy)** | Catches connections regardless of how the IP was resolved; with resolved IP validation, covers non-TLS protocols and resists SNI spoofing | Adds inspection cost; URL paths need TLS inspection; NAT/Proxy needs client proxy settings; resolved IP validation needs a dedicated DNS Firewall rule group and zone-aligned routing (see [Roll out resolved IP validation in alert mode](#roll-out-resolved-ip-validation-in-alert-mode)) |
+| **Domain-based in the data path (Network Firewall, routed or NAT/Proxy)** | Catches connections regardless of how the IP was resolved; with resolved IP validation, covers non-TLS protocols and resists SNI spoofing | Adds inspection cost; URL paths need [TLS inspection](#decrypt-only-the-flows-that-need-content-inspection); NAT/Proxy needs client proxy settings; resolved IP validation needs a dedicated DNS Firewall rule group and zone-aligned routing (see [Roll out resolved IP validation in alert mode](#roll-out-resolved-ip-validation-in-alert-mode)) |
 
 #### Roll out resolved IP validation in alert mode
 
@@ -119,7 +119,7 @@ When enforced, resolved IP validation blocks connections to any IP address that 
 * **Clients that resolve elsewhere** — custom DNS servers, DNS-over-HTTPS, and hardcoded IPs fail validation; exempt legitimate cases with the bypass or source ranges.
 * **Availability Zones** — keep traffic on the firewall endpoint in its own zone, or use a transit gateway-attached firewall. Confirm `DnsAzUnavailableFlows` is zero before adding resolved-domain rules: in unsupported zones they drop all the traffic they inspect.
 
-The feature has no additional charge, is available in commercial Regions that offer both Network Firewall and DNS Firewall, and works regardless of IP version.
+The feature has no additional charge, is available in commercial Regions that offer both Network Firewall and DNS Firewall, and works regardless of IP version. The same alert-first discipline applies to every new blocking rule; see [Roll out new blocking rules in a non-enforcing action first](#roll-out-new-blocking-rules-in-a-non-enforcing-action-first).
 
 #### Use DNS Firewall in allow-list mode for sensitive workloads
 
@@ -154,9 +154,41 @@ Keep these points in mind:
 
 AWS provides [managed domain lists](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-dns-firewall-managed-domain-lists.html) for DNS Firewall that cover known malware domains, botnet C2 infrastructure, and newly observed domains. Enable these as a baseline block list in every VPC, even when you also run allow-list mode on specific workloads. The managed lists are updated by AWS threat intelligence and require no maintenance from your team.
 
+### TLS inspection for egress
+
+Network Firewall filters egress on the TLS SNI without decrypting it, so destination allow-listing works on encrypted traffic as it is. TLS inspection adds visibility into HTTP headers, full URLs, and payload content for the flows that need it. It is an addition to allow-listing, not a prerequisite for it, and turning it on for all outbound traffic brings a client trust-store rollout and broken connections for workloads that only needed domain filtering.
+
+#### Default to domain allow-listing without decryption
+
+Network Firewall filters on the TLS SNI without decrypting the connection, so a default-deny policy that allows named domains works on encrypted traffic as it is. Destination allow-listing with default-deny is the primary egress control, and it covers most egress requirements. Pair it with [DNS Firewall](#use-dns-firewall-in-allow-list-mode-for-sensitive-workloads) and [resolved IP validation](#roll-out-resolved-ip-validation-in-alert-mode), so that a client can't send an allowed SNI to an unapproved IP address.
+
+Don't treat content inspection as the main egress control. Network Firewall has no classifier-based data loss prevention. Suricata content rules match patterns, not data types. The layered controls available are default-deny allow-listing, resolved IP validation, selective TLS inspection with Suricata content rules, DNS Firewall, and [data perimeters](https://docs.aws.amazon.com/whitepapers/latest/building-a-data-perimeter-on-aws/building-a-data-perimeter-on-aws.html) for AWS service traffic. A design that relies on payload matching, or on SNI allow-listing without resolved IP validation, is missing parts of this layering.
+
+#### Decrypt only the flows that need content inspection
+
+Enable egress TLS inspection only when a regulatory or security requirement means the firewall must see inside the encrypted traffic. Scope the [TLS inspection configuration](https://docs.aws.amazon.com/network-firewall/latest/developerguide/creating-tls-configuration.html) to the source address ranges of the workloads that carry those flows and to the destination ports in use, usually TCP 443. Scope entries are address ranges, so list the IPv6 prefixes of those workloads as well as the IPv4 prefixes: an IPv4-only scope silently leaves IPv6 egress from dual-stack workloads outside the decryption scope. The scope covers TCP only and QUIC over UDP isn't inspected, so block UDP 443 for in-scope sources so that clients fall back to TCP, because an in-scope workload that uses QUIC bypasses decryption entirely.
+
+The narrowest scope is by domain, and it is available on a NAT/Proxy firewall in explicit proxy mode. A [scope can match domains](https://docs.aws.amazon.com/network-firewall/latest/APIReference/API_ServerCertificateScope.html) by the host name in the client's HTTP CONNECT request and set its decryption action to decrypt or bypass, so you decrypt only the domains that need content inspection. Domain matching applies only to proxy mode firewalls, and traffic that reaches a firewall by other paths is scoped by source, destination, and port as above.
+
+Don't use a catch-all scope of any source and any destination. A catch-all extends the trust-store distribution and the breakage risk to every workload, including those that only need domain filtering. The firewall also drops non-TLS traffic that matches the scope, so a scope that includes a plain HTTP port breaks that traffic.
+
+#### Plan the trust, rule, and breakage impact before you enable TLS inspection
+
+Most of these items are failure modes that appear only after inspection is on, and one is a charge:
+
+* **Certificate and trust.** Outbound inspection needs a CA certificate and private key imported into AWS Certificate Manager, and every client in scope must trust that CA. Decide who issues the CA, how every client class receives it, and how it rotates, because the choice is hard to change after rollout. See the [certificate requirements](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-certificate-requirements.html).
+* **Rule writing.** After decryption, the `tls.sni` keyword still matches, but the other TLS keywords no longer match in-scope traffic. Write content rules against the inner protocol, such as an HTTP header. See the [TLS inspection considerations](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-considerations.html).
+* **Unsupported traffic.** Traffic that uses Encrypted Client Hello isn't supported, and the firewall resets connections whose ClientHello carries no server name. Keep the workloads that use them out of scope. See the [TLS inspection considerations](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-considerations.html) for the full set of traffic that the firewall drops or doesn't decrypt.
+* **Change window.** Adding a TLS inspection configuration to a firewall drops the matching in-flight connections, so schedule the change.
+* **Latency and charges.** Decryption adds latency to each new connection. TLS inspection adds an hourly Advanced Inspection charge per Availability Zone on the firewalls that use it, on top of standard endpoint hours and data processing (see [Network Firewall pricing](https://aws.amazon.com/network-firewall/pricing/)). The charge follows which firewalls have inspection enabled, not how much traffic is in scope, so enable it only on the firewalls whose traffic needs it. Test latency against your workloads before you enable it.
+
+For a step-by-step walkthrough, see [TLS inspection configuration for encrypted egress traffic and AWS Network Firewall](https://aws.amazon.com/blogs/security/tls-inspection-configuration-for-encrypted-egress-traffic-and-aws-network-firewall).
+
+***Key insight:*** *Allow-list destinations first and decrypt second. Decrypt only the flows that have a stated reason to be inspected, and scope the configuration to exactly those flows.*
+
 ### TLS inspection certificates
 
-Egress TLS inspection depends on a certificate design that is hard to change after rollout. Network Firewall terminates the client's TLS connection, inspects the decrypted traffic, and re-encrypts it with a certificate that it generates from your CA certificate, so every client in scope must trust that CA. Settle first whether you need decryption at all, because domain allow-listing on the SNI works without it.
+Egress TLS inspection depends on a certificate design that is hard to change after rollout. Network Firewall terminates the client's TLS connection, inspects the decrypted traffic, and re-encrypts it with a certificate that it generates from your CA certificate, so every client in scope must trust that CA. Settle first whether you need decryption at all (see [Default to domain allow-listing without decryption](#default-to-domain-allow-listing-without-decryption)).
 
 #### Design the TLS inspection certificates
 
@@ -193,7 +225,7 @@ Check trust on a canary workload per class with inspection in scope for that cla
 
 #### Put workloads that can't be inspected in their own subnets
 
-Keep the scope as narrow as the requirement allows, and place workloads that can't be inspected in address ranges that the scope doesn't include. Pinned clients, mutual TLS clients that fail testing, and workloads that use Encrypted Client Hello belong in their own subnets, so that excluding them is a routing and addressing decision instead of a per-workload exception.
+Keep the scope as narrow as the requirement allows (see [Decrypt only the flows that need content inspection](#decrypt-only-the-flows-that-need-content-inspection)), and place workloads that can't be inspected in address ranges that the scope doesn't include. On a NAT/Proxy firewall in explicit proxy mode, you can also exclude destinations with a domain match scope whose decryption action is bypass. Pinned clients, mutual TLS clients that fail testing, and workloads that use Encrypted Client Hello belong in their own subnets, so that excluding them is a routing and addressing decision instead of a per-workload exception.
 
 #### Rotate and monitor the CA certificate
 
@@ -203,7 +235,7 @@ An expired or deleted certificate that is associated with the configuration caus
 
 Decrypted traffic makes URLs, headers, and other request details visible in firewall logs. Decide with the security team which log types and alerting rules to enable, how long to retain the logs, and who can read them, because query strings and headers can contain tokens and personal data. Encrypt the log destinations and restrict access to them. Enable [TLS logging](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-logging.html) as well, because it records why the firewall reset a connection and which servers fail revocation checks. A client that doesn't trust the CA rejects the handshake on its own side, so use the canary workloads and client-side errors to find those clients. TLS inspection also publishes separate CloudWatch metrics, and the standard stateful traffic metrics don't reflect decrypted traffic, so build alarms on the TLS metrics.
 
-TLS inspection adds a charge dimension: an additional hourly rate per Availability Zone for advanced inspection, on top of the standard endpoint-hour and data processing charges. See [Network Firewall pricing](https://aws.amazon.com/network-firewall/pricing/). Count that against the number of Availability Zones that run an inspecting firewall.
+The Advanced Inspection charge follows the firewalls that have inspection enabled, as described in [Plan the trust, rule, and breakage impact before you enable TLS inspection](#plan-the-trust-rule-and-breakage-impact-before-you-enable-tls-inspection). Count it against the number of Availability Zones that run an inspecting firewall.
 
 TLS inspection also works with [Next Generation policies](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-policy-v2.html), which support session holding only, whereas session holding is optional and off by default in a Classic policy. Account for that difference if you migrate a firewall between policy types.
 
@@ -293,6 +325,37 @@ Firewall Manager's priority ordering makes this layering work: central baseline 
 
 The block-all rule in allow-list mode must have a higher priority number than every allow rule, including the allow rules that application teams add, or it blocks them. In a [Firewall Manager DNS Firewall policy](https://docs.aws.amazon.com/waf/latest/developerguide/dns-firewall-policies.html), put threat blocks in a first rule group and the block-all rule in a last rule group: first rule groups run before the rule groups that account owners associate, and last rule groups run after them, so application-team allow rules always run in between. A last rule group cannot be moved ahead of other groups, so it cannot hold threat rules that must run before the allow list. When rule groups arrive through different Profiles, priority within one Profile does not order a group against a group in another Profile. See [Build the allow list with an Automated Allowlist rule](#build-the-allow-list-with-an-automated-allowlist-rule) for the ordering.
 
+### Rule rollout and audit evidence
+
+#### Roll out new blocking rules in a non-enforcing action first
+
+Deploy every new blocking rule in its non-enforcing action, and change it to enforce only after the logs show it is safe. Egress deny rules that go straight to drop break dependencies that nobody documented, such as package repositories, SaaS APIs, and certificate revocation endpoints, and the outage appears in production because the rule worked as written. AWS WAF already follows this discipline in [Start with AWS Managed Rule Groups, then layer custom rules](perimeter-inbound.md#start-with-aws-managed-rule-groups-then-layer-custom-rules). The same applies to Network Firewall and DNS Firewall.
+
+| Control | Non-enforcing action | What to review during the window | Then enforce by |
+| --- | --- | --- | --- |
+| **AWS WAF** | Count | AWS WAF logs | Changing the rule action to block |
+| **Network Firewall deny rules that you write** | The alert action on the rule | Alert logs and flow logs | Changing the rule action from alert to drop |
+| **Network Firewall default-deny allow list** | The alert form of the stateful default action (`aws:alert_established`, or `aws:alert_strict`; strict rule order only), or an `ALERTLIST` domain list rule group | Alert logs and flow logs, for the destinations that the default action would block | Adding the legitimate destinations to the allow list, then changing the default action to its drop form (`aws:drop_established` or `aws:drop_strict`) |
+| **Network Firewall managed rule groups** | The [drop-to-alert override](https://docs.aws.amazon.com/network-firewall/latest/APIReference/API_StatefulRuleGroupOverride.html) | Alert logs | Removing the override |
+| **Network Firewall Next Generation policy** | [Monitor mode](https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-policy-v2-policy-mode.html) for the whole policy | Alert logs and the `FirewallDefaultActionApplied` metric | Switching the policy to enforce mode |
+| **DNS Firewall** | The Alert action, which allows the query and logs it | [Resolver query logs](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-query-logs.html) | Changing the action to Block |
+
+These conditions decide whether the window produces usable evidence:
+
+* **Enable the logs before the window starts.** DNS Firewall alerts appear only in Resolver query logs, and Network Firewall alerts appear only when alert logging is configured. A window without logs shows nothing, and silence reads as safety.
+* **Size the window to your traffic cycles.** Cover month-end jobs, patch windows, and other periodic dependencies. One to two weeks is a reasonable default, and a weekly or monthly job can need longer.
+* **Observe production traffic, not only staging.** Staging rarely reproduces production egress patterns, so it misses real destinations.
+* **Know what monitor mode still enforces.** Monitor mode on a Next Generation policy doesn't drop traffic for your rules, but certificate revocation checks with a Drop or Reject action, resolved IP validation with its configured action, TLS connections in the scope of a TLS inspection configuration with a missing or mismatched server name, and some PostgreSQL connections still block. Monitor mode also approximates enforce mode without reproducing it: a flow that a firewall rule would block skips later rules and the IPS engine, and IPS pass actions are logged as alerts, so monitor logs don't match enforce logs flow for flow. It is a whole-policy switch, so use the alert action to trial one new rule on a live policy, and use monitor mode for a new or migrated policy. See [Roll out resolved IP validation in alert mode](#roll-out-resolved-ip-validation-in-alert-mode).
+* **Keep the rollback to one change.** Define the action as a single value in infrastructure as code, so reverting a rule that breaks a dependency is a one-line change that goes through the normal pipeline.
+
+Rules that respond to an active incident or a confirmed threat are the exception: enforce them immediately and review the logs afterward.
+
+#### Keep the observation logs as audit evidence
+
+The alert and flow logs from the window show which traffic the rule would have blocked, and the approval to enforce is the decision those logs justify. Store them in Amazon S3 for the retention period that your compliance requirements set, alongside the change record that approved enforcement. Teams that discard these logs cannot show an auditor what a blocking rule had been tested against. Logs carry their own storage and processing cost, so enable only the log types that the review needs (alert, flow, or TLS) and expire them with a lifecycle policy once the retention period ends. If the window ran in monitor mode, the logs are an approximation of enforce-mode behavior, and an auditor will ask about that.
+
+***Key insight:*** *Every new blocking rule starts in a non-enforcing action. The logs from that window are both the test result and the evidence that justified enforcement.*
+
 ### IPv6 egress security
 
 #### Apply security group outbound rules for IPv6 traffic
@@ -364,7 +427,7 @@ DNS Firewall is **not sufficient alone** when:
 
 * Workloads connect to hardcoded IPs (use Network Firewall)
 * You need payload inspection or IPS signatures (use Network Firewall)
-* You need to filter by URL path, not just domain (use Network Firewall with TLS inspection; a NAT/Proxy firewall can scope decryption to the domains that need it, but TLS inspection doesn't work through VPC endpoint associations in other accounts)
+* You need to filter by URL path, not just domain (use Network Firewall with TLS inspection; see [Decrypt only the flows that need content inspection](#decrypt-only-the-flows-that-need-content-inspection)). A NAT/Proxy firewall in explicit proxy mode can scope decryption to the domains that need it. TLS inspection doesn't work through VPC endpoint associations in other accounts
 
 **AWS Network Firewall** is the right choice when:
 
@@ -382,6 +445,18 @@ Network Firewall is **not the right choice** when:
 * The workload has no internet egress (no traffic to inspect)
 * Budget constraints make per-endpoint-hour charges prohibitive (use DNS Firewall as primary)
 * As a NAT/Proxy firewall, when the destination must see the client source IP or the firewall must attach to a transit gateway or AWS Cloud WAN (use a routed firewall)
+
+**Egress TLS inspection** is the right choice when:
+
+* A regulatory or security requirement means the firewall must see inside the encrypted traffic
+* The flows that need inspection come from identifiable workloads, so the scope can name their source ranges and destination ports
+* You can distribute the signing CA to every client in scope before you enable it
+
+Egress TLS inspection is **not the right choice** when:
+
+* Domain allow-listing on the SNI with default-deny, DNS Firewall, and resolved IP validation already meet the requirement (the default)
+* Clients pin certificates, use mutual TLS, or use Encrypted Client Hello. Keep them out of scope unless testing shows they work, because the firewall presents its own certificate to the client and doesn't pass a client certificate on to the destination
+* You would apply it to all outbound traffic with a catch-all scope instead of the specific flows that need it
 
 **VPC Endpoints** are the right choice when:
 
@@ -447,6 +522,22 @@ The [Internet Connectivity](../connectivity/internet.md) page covers the archite
 
     [:octicons-arrow-right-24: Container associations documentation](https://docs.aws.amazon.com/network-firewall/latest/developerguide/container-associations.html)
 
+*   :material-file-document: **Network Firewall TLS inspection**
+
+    ---
+
+    TLS inspection configurations, certificate requirements, scope, and the considerations and limitations that apply to decrypted traffic.
+
+    [:octicons-arrow-right-24: TLS inspection documentation](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-configurations.html)
+
+*   :material-file-document: **Certificates for TLS inspection**
+
+    ---
+
+    CA certificate requirements for outbound inspection, certificate revocation checking, and how to use a subordinate CA from AWS Private CA.
+
+    [:octicons-arrow-right-24: TLS inspection certificate documentation](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-certificate-requirements.html)
+
 *   :material-file-document: **AWS Firewall Manager**
 
     ---
@@ -478,14 +569,6 @@ The [Internet Connectivity](../connectivity/internet.md) page covers the archite
     Explicit forward proxy and NAT gateways that the firewall creates, requirements, settings fixed at creation, and differences from a routed firewall.
 
     [:octicons-arrow-right-24: NAT/Proxy firewall documentation](https://docs.aws.amazon.com/network-firewall/latest/developerguide/nfw-proxy.html)
-
-*   :material-file-document: **Certificates for TLS inspection**
-
-    ---
-
-    CA certificate requirements for outbound inspection, certificate revocation checking, and how to use a subordinate CA from AWS Private CA.
-
-    [:octicons-arrow-right-24: TLS inspection certificate documentation](https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-certificate-requirements.html)
 
 </div>
 
