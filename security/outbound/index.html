@@ -1301,6 +1301,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#tls-inspection-certificates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TLS inspection certificates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#workload-aware-egress" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2102,6 +2113,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#tls-inspection-certificates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TLS inspection certificates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#workload-aware-egress" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2411,6 +2433,68 @@
 </ul>
 <p>For a step-by-step walkthrough, see <a href="https://aws.amazon.com/blogs/security/tls-inspection-configuration-for-encrypted-egress-traffic-and-aws-network-firewall"><abbr title="Transport Layer Security">TLS</abbr> inspection configuration for encrypted egress traffic and AWS Network Firewall</a>.</p>
 <p><strong><em>Key insight:</em></strong> <em>Allow-list destinations first and decrypt second. Decrypt only the flows that have a stated reason to be inspected, and scope the configuration to exactly those flows.</em></p>
+<h3 id="tls-inspection-certificates"><abbr title="Transport Layer Security">TLS</abbr> inspection certificates<a class="headerlink" href="#tls-inspection-certificates" title="Permanent link">&para;</a></h3>
+<p>Egress <abbr title="Transport Layer Security">TLS</abbr> inspection depends on a certificate design that is hard to change after rollout. Network Firewall terminates the client's <abbr title="Transport Layer Security">TLS</abbr> connection, inspects the decrypted traffic, and re-encrypts it with a certificate that it generates from your CA certificate, so every client in scope must trust that CA. Settle first whether you need decryption at all (see <a href="#default-to-domain-allow-listing-without-decryption">Default to domain allow-listing without decryption</a>).</p>
+<h4 id="design-the-tls-inspection-certificates">Design the <abbr title="Transport Layer Security">TLS</abbr> inspection certificates<a class="headerlink" href="#design-the-tls-inspection-certificates" title="Permanent link">&para;</a></h4>
+<p>For outbound inspection, import a CA certificate with its private key and chain into AWS Certificate Manager (ACM), and reference the ACM certificate from the <abbr title="Transport Layer Security">TLS</abbr> inspection configuration. ACM can't generate an intermediate CA, and the configuration accepts only ACM certificate ARNs, so a subordinate CA from AWS Private Certificate Authority has to be signed outside ACM and then imported. Four decisions follow, and each is expensive to reverse:</p>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Recommended default</th>
+<th>What breaks otherwise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Who issues the signing certificate</strong></td>
+<td>A subordinate CA of the organization's existing private CA, dedicated to the firewall, with a path length that stops it from issuing further CAs</td>
+<td>A separate root requires distributing a new root to every client. A CA shared with other uses means that revoking it for the firewall also revokes those uses</td>
+</tr>
+<tr>
+<td><strong>Where the CA lives</strong></td>
+<td>One imported certificate per Region that runs a firewall, owned by the security or networking account that owns the firewall</td>
+<td>ACM certificates are Regional, so a Region without its own imported certificate can't inspect</td>
+</tr>
+<tr>
+<td><strong>Who can import and associate it</strong></td>
+<td>A small set of roles in that account, with changes made through the same pipeline as firewall policy</td>
+<td>The signing key can mint a certificate for any site that your clients trust, so a leaked key lets an attacker impersonate any destination to those clients</td>
+</tr>
+<tr>
+<td><strong>How clients trust it</strong></td>
+<td>Distribute the CA to every client class before you enable inspection (see <a href="#distribute-trust-to-every-workload-class-before-you-enable-inspection">Distribute trust to every workload class</a>)</td>
+<td>Clients that don't trust the CA reject the firewall's certificate</td>
+</tr>
+</tbody>
+</table>
+<p>Network Firewall verifies the destination server's certificate against public, well-known roots. It doesn't support destinations whose certificates are signed by a private CA, so keep traffic to internal <abbr title="Transport Layer Security">TLS</abbr> services that use a private CA out of the inspection scope. Optionally, turn on revocation checking for outbound inspection, so that the firewall checks the revocation status of the server's certificate on behalf of clients. It adds latency when a client first connects to a new domain. In a Next Generation policy, a Drop or Reject action for revoked or unknown certificates still applies in monitor mode, so set the action to Pass if monitor mode must not block anything.</p>
+<p>The certificate requirements also shape the choice of CA:</p>
+<ul>
+<li><strong>ACM doesn't renew imported certificates.</strong> Rotation is entirely yours (see <a href="#rotate-and-monitor-the-ca-certificate">Rotate and monitor the CA certificate</a>).</li>
+<li><strong>ECC-based CA certificates</strong> need <code>digitalSignature</code> in the key usage extension.</li>
+<li><strong>Cross-signed root certificates aren't supported.</strong></li>
+<li><strong>The imported chain must include every intermediate certificate, in order.</strong></li>
+</ul>
+<p>See the <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-certificate-requirements.html">certificate requirements</a> and the <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-considerations.html">considerations</a>.</p>
+<h4 id="distribute-trust-to-every-workload-class-before-you-enable-inspection">Distribute trust to every workload class before you enable inspection<a class="headerlink" href="#distribute-trust-to-every-workload-class-before-you-enable-inspection" title="Permanent link">&para;</a></h4>
+<p>List each class of workload that sends in-scope traffic and decide how it receives the CA before you add the <abbr title="Transport Layer Security">TLS</abbr> inspection configuration to the firewall. A class without the CA fails every in-scope connection, and adding the configuration drops matching connections that are already open.</p>
+<ul>
+<li><strong>Instances</strong> use the operating system trust store, which the image pipeline or the configuration management tool can update.</li>
+<li><strong>Containers</strong> use the trust store in the image or a mounted bundle. Bake the CA into base images, so new tasks and pods trust it from the first connection.</li>
+<li><strong>Serverless functions in a <abbr title="Virtual Private Cloud">VPC</abbr></strong> use the runtime's bundle, so they need the CA added through the function package, a layer, or an environment variable that points to a bundle.</li>
+<li><strong>Third-party agents and language runtimes</strong> often carry their own trust store, such as a Java keystore, a Python or Node bundle, or an agent-specific file, so updating the operating system doesn't reach them. Inventory these first, because they often fail with a generic handshake error that doesn't name the CA.</li>
+</ul>
+<p>Check trust on a canary workload per class with inspection in scope for that class only, then widen the scope. Keep clients that pin certificates or use mutual <abbr title="Transport Layer Security">TLS</abbr> out of scope unless testing shows they work, because the firewall presents its own certificate to the client and doesn't pass a client certificate on to the destination.</p>
+<h4 id="put-workloads-that-cant-be-inspected-in-their-own-subnets">Put workloads that can't be inspected in their own subnets<a class="headerlink" href="#put-workloads-that-cant-be-inspected-in-their-own-subnets" title="Permanent link">&para;</a></h4>
+<p>Keep the scope as narrow as the requirement allows (see <a href="#decrypt-only-the-flows-that-need-content-inspection">Decrypt only the flows that need content inspection</a>), and place workloads that can't be inspected in address ranges that the scope doesn't include. On a <abbr title="Network Address Translation">NAT</abbr>/Proxy firewall in explicit proxy mode, you can also exclude destinations with a domain match scope whose decryption action is bypass. Pinned clients, mutual <abbr title="Transport Layer Security">TLS</abbr> clients that fail testing, and workloads that use Encrypted Client Hello belong in their own subnets, so that excluding them is a routing and addressing decision instead of a per-workload exception.</p>
+<h4 id="rotate-and-monitor-the-ca-certificate">Rotate and monitor the CA certificate<a class="headerlink" href="#rotate-and-monitor-the-ca-certificate" title="Permanent link">&para;</a></h4>
+<p>An expired or deleted certificate that is associated with the configuration causes client-side errors for all in-scope traffic, and ACM doesn't renew imported certificates, so monitor the expiry of the CA certificate yourself. Route ACM's expiry events for imported certificates to the team that owns the firewall, and treat the CA like any other production PKI dependency. Plan rotation as a two-phase change: distribute the new CA to every trust store first, and associate the new certificate with the firewall only after clients trust both. Choose a validity period longer than the time it takes to reach your slowest client class, because that class sets the safe rotation window.</p>
+<h4 id="decide-logging-retention-and-cost-with-the-security-team">Decide logging, retention, and cost with the security team<a class="headerlink" href="#decide-logging-retention-and-cost-with-the-security-team" title="Permanent link">&para;</a></h4>
+<p>Decrypted traffic makes URLs, headers, and other request details visible in firewall logs. Decide with the security team which log types and alerting rules to enable, how long to retain the logs, and who can read them, because query strings and headers can contain tokens and personal data. Encrypt the log destinations and restrict access to them. Enable <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-logging.html"><abbr title="Transport Layer Security">TLS</abbr> logging</a> as well, because it records why the firewall reset a connection and which servers fail revocation checks. A client that doesn't trust the CA rejects the handshake on its own side, so use the canary workloads and client-side errors to find those clients. <abbr title="Transport Layer Security">TLS</abbr> inspection also publishes separate CloudWatch metrics, and the standard stateful traffic metrics don't reflect decrypted traffic, so build alarms on the <abbr title="Transport Layer Security">TLS</abbr> metrics.</p>
+<p>The Advanced Inspection charge follows the firewalls that have inspection enabled, as described in <a href="#plan-the-trust-rule-and-breakage-impact-before-you-enable-tls-inspection">Plan the trust, rule, and breakage impact before you enable <abbr title="Transport Layer Security">TLS</abbr> inspection</a>. Count it against the number of Availability Zones that run an inspecting firewall.</p>
+<p><abbr title="Transport Layer Security">TLS</abbr> inspection also works with <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-policy-v2.html">Next Generation policies</a>, which support session holding only, whereas session holding is optional and off by default in a Classic policy. Account for that difference if you migrate a firewall between policy types.</p>
+<p><strong><em>Key insight:</em></strong> <em>The CA, its trust distribution, and its rotation are the parts of <abbr title="Transport Layer Security">TLS</abbr> inspection that you can't undo after rollout. Decide them before the first workload goes in scope.</em></p>
 <h3 id="workload-aware-egress">Workload-aware egress<a class="headerlink" href="#workload-aware-egress" title="Permanent link">&para;</a></h3>
 <p>A <abbr title="Classless Inter-Domain Routing">CIDR</abbr> says where traffic came from, not which workload sent it. A rule that allows <code>api.payments.example.com</code> for a <abbr title="Virtual Private Cloud">VPC</abbr> <abbr title="Classless Inter-Domain Routing">CIDR</abbr> allows it for every workload in that <abbr title="Virtual Private Cloud">VPC</abbr>. Network Firewall can match on the sending workload instead; which source to use depends on what separates the workload from its neighbors and how egress reaches the firewall.</p>
 <h4 id="match-egress-on-resource-context-behind-a-transit-gateway">Match egress on resource context behind a transit gateway<a class="headerlink" href="#match-egress-on-resource-context-behind-a-transit-gateway" title="Permanent link">&para;</a></h4>
@@ -2809,6 +2893,12 @@
 <hr />
 <p><abbr title="Transport Layer Security">TLS</abbr> inspection configurations, certificate requirements, scope, and the considerations and limitations that apply to decrypted traffic.</p>
 <p><a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-configurations.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> <abbr title="Transport Layer Security">TLS</abbr> inspection documentation</a></p>
+</li>
+<li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>Certificates for <abbr title="Transport Layer Security">TLS</abbr> inspection</strong></p>
+<hr />
+<p>CA certificate requirements for outbound inspection, certificate revocation checking, and how to use a subordinate CA from AWS Private CA.</p>
+<p><a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/tls-inspection-certificate-requirements.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> <abbr title="Transport Layer Security">TLS</abbr> inspection certificate documentation</a></p>
 </li>
 <li>
 <p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>AWS Firewall Manager</strong></p>
