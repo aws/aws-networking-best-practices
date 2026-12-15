@@ -43,7 +43,7 @@ The [99.999% daily uptime SLA](https://aws.amazon.com/vpc/features/vpc-multipath
 
 ### AWS partitions and the AWS European Sovereign Cloud
 
-An AWS partition is a hard boundary above the Region. Every Region belongs to exactly one partition, and each partition has its own independent AWS Organizations, IAM, billing, console, and service endpoints. Commercial Regions are in the `aws` partition, and the AWS European Sovereign Cloud is its own partition (`aws-eusc`), not another Region. Treating it as one more Region fails late, usually when the first cross-partition peering or role assumption is attempted, because cross-Region features such as VPC peering, Transit Gateway peering, AWS RAM sharing, and Amazon S3 replication work only between Regions in the same partition. IAM credentials from one partition can't call resources in another.
+An AWS partition is a hard boundary above the Region. Every Region belongs to exactly one partition, and each partition has its own AWS Organizations, IAM, console, and service endpoints. Commercial Regions are in the `aws` partition, and the AWS European Sovereign Cloud is its own partition (`aws-eusc`), not another Region, with its own billing. Treating it as one more Region fails late, usually when the first cross-partition peering or role assumption is attempted, because cross-Region features such as VPC peering, Transit Gateway peering, AWS PrivateLink, AWS RAM sharing, and Amazon S3 replication work only between Regions in the same partition. IAM credentials from one partition can't call resources in another.
 
 Design the network per partition:
 
@@ -53,6 +53,7 @@ Design the network per partition:
 | **Hybrid connectivity** | Provision Direct Connect inside the partition, in its networking account (see [Connecting AWS partitions](../connectivity/hybrid-multicloud.md#connect-aws-partitions-at-the-network-or-api-layer)) | A connection or Direct Connect gateway in the commercial partition can't be extended into the sovereign partition |
 | **Logging and monitoring** | Centralize VPC Flow Logs, Transit Gateway Flow Logs, DNS query logs, and alarms in a logging account inside the partition | A commercial-partition collector breaks the boundary the partition exists to enforce, and its cross-partition access doesn't work with partition-scoped IAM |
 | **Service availability** | Confirm each networking service in the design against the partition's service list before you commit | Not every service or feature is available in every partition, so a design that assumes parity fails at deployment |
+| **DNS** | Host Route 53 zones and Resolver endpoints inside the partition. For names that must resolve across partitions, use subdomain delegation or Resolver forwarding rules over the Direct Connect or VPN link | Hosted zones in one partition aren't visible from the other, so names stop resolving at the boundary |
 
 Region selection criteria such as compliance and data residency constrain which Region you choose. A sovereignty requirement also constrains how you structure accounts, hubs, and logs, so make the partition decision before the network design, not after it. The same partition boundary applies to the AWS China and AWS GovCloud (US) partitions.
 
