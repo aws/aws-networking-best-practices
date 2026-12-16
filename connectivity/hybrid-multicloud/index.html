@@ -1106,6 +1106,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#connecting-aws-partitions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connecting AWS partitions
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Connecting AWS partitions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#connect-aws-partitions-at-the-network-or-api-layer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connect AWS partitions at the network or API layer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#building-your-hybrid-and-multi-cloud-stack" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2269,6 +2308,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#connecting-aws-partitions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connecting AWS partitions
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Connecting AWS partitions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#connect-aws-partitions-at-the-network-or-api-layer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connect AWS partitions at the network or API layer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#building-your-hybrid-and-multi-cloud-stack" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3102,6 +3180,62 @@
 </li>
 </ul>
 </div>
+<h2 id="connecting-aws-partitions">Connecting AWS partitions<a class="headerlink" href="#connecting-aws-partitions" title="Permanent link">&para;</a></h2>
+<p>An AWS partition, such as the AWS European Sovereign Cloud (<code>aws-eusc</code>), is separate from the commercial <code>aws</code> partition in its control plane, <abbr title="Identity and Access Management">IAM</abbr>, billing, and service endpoints. <abbr title="Virtual Private Cloud">VPC</abbr> peering, Transit Gateway peering, AWS PrivateLink, AWS RAM sharing, and Amazon <abbr title="Simple Storage Service">S3</abbr> replication don't cross the boundary, so connecting a workload in one partition to another is a hybrid-style design, not a cross-Region one. For the partition model and the per-partition design decisions, see <a href="../../foundation/regions-azs/#aws-partitions-and-the-aws-european-sovereign-cloud">AWS partitions and the AWS European Sovereign Cloud</a>.</p>
+<h3 id="connect-aws-partitions-at-the-network-or-api-layer">Connect AWS partitions at the network or API layer<a class="headerlink" href="#connect-aws-partitions-at-the-network-or-api-layer" title="Permanent link">&para;</a></h3>
+<p>Provision AWS Direct Connect inside each partition. A Direct Connect connection or Direct Connect gateway in the commercial partition can't be extended into the sovereign partition, and the sovereign partition has its own Direct Connect points of presence. Terminate Direct Connect in a dedicated networking account in the sovereign partition, and share connectivity to workload VPCs through a Transit Gateway shared with AWS RAM. If your on-premises network already reaches the commercial partition, connect it to the sovereign partition with its own virtual interface or connection, or with Site-to-Site <abbr title="Virtual Private Network">VPN</abbr>. Don't try to bridge the two partitions through a shared Direct Connect gateway.</p>
+<p>When a workload must reach the other partition, bridge only at the network or API layer, and do it deliberately. The documented options are <abbr title="Transport Layer Security">TLS</abbr> over the internet, Site-to-Site <abbr title="Virtual Private Network">VPN</abbr> over the internet, and Direct Connect to on-premises routers or to partner points of presence.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Choose it when</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Application-layer <abbr title="Transport Layer Security">TLS</abbr> between public endpoints</strong></td>
+<td>API traffic between workloads that can terminate <abbr title="Transport Layer Security">TLS</abbr> themselves. This is the simplest to operate</td>
+<td>Each side exposes a public endpoint, and the application owns encryption. The path normally stays on the AWS backbone, but the sovereign partition can run without it and use its own internet providers, so don't depend on the path for privacy or latency</td>
+</tr>
+<tr>
+<td><strong>Site-to-Site <abbr title="Virtual Private Network">VPN</abbr> between partitions</strong></td>
+<td>The application can't terminate <abbr title="Transport Layer Security">TLS</abbr> itself, or you need an encrypted private overlay</td>
+<td>AWS doesn't support a <abbr title="Virtual Private Network">VPN</abbr> between two AWS gateways, so one end is a third-party virtual appliance on Amazon <abbr title="Elastic Compute Cloud">EC2</abbr> that you operate. Per-tunnel throughput is a <a href="https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html"><abbr title="Virtual Private Network">VPN</abbr> quota</a>, so use ECMP on Transit Gateway to aggregate more. It rides the same public path as the <abbr title="Transport Layer Security">TLS</abbr> option</td>
+</tr>
+<tr>
+<td><strong>Direct Connect through on-premises or partner points of presence</strong></td>
+<td>Traffic must stay private and predictable</td>
+<td>Needs a connection in each partition and a routed path between them, with the connection and provider charges that come with it</td>
+</tr>
+</tbody>
+</table>
+<p>Use separate credentials per partition, because <abbr title="Identity and Access Management">IAM</abbr> credentials from one partition can't be used in another. Don't design a cross-partition role assumption, and don't treat the sovereign partition as one more Region in an existing Cloud WAN or Transit Gateway design. If you route between partitions over <abbr title="Virtual Private Network">VPN</abbr> or Direct Connect, allocate both partitions' <abbr title="Internet Protocol version 4">IPv4</abbr> and <abbr title="Internet Protocol version 6">IPv6</abbr> prefixes from one address plan, because each partition runs its own <abbr title="IP Address Manager">IPAM</abbr> and neither sees the other's allocations. The <a href="https://builder.aws.com/content/39IQ7P5k9lFISRIcglYzdSbSHJU/connectivity-patterns-between-aws-european-sovereign-cloud-and-aws-commercial-partition">connectivity patterns between the AWS European Sovereign Cloud and the commercial partition</a> post walks through each option, including a transit <abbr title="Virtual Private Cloud">VPC</abbr> with Transit Gateway Connect, with its bandwidth limits and charges.</p>
+<p><strong><em>Key insight:</em></strong> <em>Partitions share no hubs, hybrid connections, or logging. Provision each in every partition, and join the partitions only at the network or API layer with separate credentials.</em></p>
+<h3 id="documentation_4">Documentation<a class="headerlink" href="#documentation_4" title="Permanent link">&para;</a></h3>
+<div class="grid cards">
+<ul>
+<li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 3v18h18V3zm15 15H6v-1h12zm0-2H6v-1h12zm0-4H6V6h12z"/></svg></span> <strong>Architecting a secure landing zone in the AWS European Sovereign Cloud</strong></p>
+<hr />
+<p>The partition boundary, what doesn't cross it, and how to terminate Direct Connect inside the sovereign partition.</p>
+<p><a href="https://aws.amazon.com/blogs/security/architecting-a-secure-landing-zone-in-the-aws-european-sovereign-cloud"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> AWS Security Blog</a></p>
+</li>
+<li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 3v18h18V3zm15 15H6v-1h12zm0-2H6v-1h12zm0-4H6V6h12z"/></svg></span> <strong>Sovereign failover design using the AWS European Sovereign Cloud</strong></p>
+<hr />
+<p>Cross-partition architectures and the three documented ways to connect partitions.</p>
+<p><a href="https://aws.amazon.com/blogs/architecture/sovereign-failover-design-for-digital-sovereignty-using-the-aws-european-sovereign-cloud"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> AWS Architecture Blog</a></p>
+</li>
+<li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>Overview of the AWS European Sovereign Cloud</strong></p>
+<hr />
+<p>Design approach and service scope of the sovereign partition.</p>
+<p><a href="https://docs.aws.amazon.com/whitepapers/latest/overview-aws-european-sovereign-cloud/design-approach.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Whitepaper</a></p>
+</li>
+</ul>
+</div>
 <h2 id="building-your-hybrid-and-multi-cloud-stack">Building your hybrid and multi-cloud stack<a class="headerlink" href="#building-your-hybrid-and-multi-cloud-stack" title="Permanent link">&para;</a></h2>
 <p>Real-world hybrid and multi-cloud architectures combine several of these services, with each one operating at the layer where it provides the most value.</p>
 <p>The services covered in this page are complementary layers, not competing alternatives.</p>
@@ -3153,7 +3287,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 19:54:06 UTC">December 15, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 21:37:46 UTC">December 15, 2026</span>
   </span>
 
     
