@@ -2560,24 +2560,83 @@
 <h4 id="block-dns-tunneling-with-dns-firewall">Block <abbr title="Domain Name System">DNS</abbr> tunneling with <abbr title="Domain Name System">DNS</abbr> Firewall<a class="headerlink" href="#block-dns-tunneling-with-dns-firewall" title="Permanent link">&para;</a></h4>
 <p><abbr title="Domain Name System">DNS</abbr> tunneling encodes data in <abbr title="Domain Name System">DNS</abbr> queries to exfiltrate information through what appears to be normal <abbr title="Domain Name System">DNS</abbr> traffic. <abbr title="Domain Name System">DNS</abbr> Firewall's managed threat lists include known tunneling domains, and the service can detect anomalous query patterns. Enable the <code>AWSManagedDomainsMalwareDomainList</code> and <code>AWSManagedDomainsAggregateThreatList</code> in every <abbr title="Virtual Private Cloud">VPC</abbr> as a baseline.</p>
 <h4 id="restrict-s3-access-to-authorized-buckets-only">Restrict <abbr title="Simple Storage Service">S3</abbr> access to authorized buckets only<a class="headerlink" href="#restrict-s3-access-to-authorized-buckets-only" title="Permanent link">&para;</a></h4>
-<p>A common exfiltration vector is uploading data to an attacker-controlled <abbr title="Simple Storage Service">S3</abbr> bucket using legitimate AWS credentials. <abbr title="Virtual Private Cloud">VPC</abbr> endpoint policies on the <abbr title="Simple Storage Service">S3</abbr> gateway endpoint can restrict which buckets are accessible from your <abbr title="Virtual Private Cloud">VPC</abbr> — limiting access to your organization's buckets only. This is a control that <abbr title="Domain Name System">DNS</abbr> Firewall and Network Firewall cannot provide because the traffic uses a legitimate AWS endpoint.</p>
+<p>A common exfiltration vector is uploading data to an attacker-controlled <abbr title="Simple Storage Service">S3</abbr> bucket using legitimate AWS credentials. A <a href="https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-access.html"><abbr title="Virtual Private Cloud">VPC</abbr> endpoint policy</a> on the <abbr title="Simple Storage Service">S3</abbr> gateway endpoint restricts which buckets are reachable from your <abbr title="Virtual Private Cloud">VPC</abbr> and which principals can use the endpoint. This is a control that <abbr title="Domain Name System">DNS</abbr> Firewall and Network Firewall cannot provide because the traffic uses a legitimate AWS endpoint.</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">{</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">"Statement"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="p">{</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">      </span><span class="nt">"Sid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"RestrictToOrgBuckets"</span><span class="p">,</span>
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">      </span><span class="nt">"Effect"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Deny"</span><span class="p">,</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">      </span><span class="nt">"Sid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"AllowOrgIdentitiesToOrgBuckets"</span><span class="p">,</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">      </span><span class="nt">"Effect"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Allow"</span><span class="p">,</span>
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">      </span><span class="nt">"Principal"</span><span class="p">:</span><span class="w"> </span><span class="s2">"*"</span><span class="p">,</span>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">      </span><span class="nt">"Action"</span><span class="p">:</span><span class="w"> </span><span class="s2">"s3:*"</span><span class="p">,</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">      </span><span class="nt">"Action"</span><span class="p">:</span><span class="w"> </span><span class="s2">"*"</span><span class="p">,</span>
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">      </span><span class="nt">"Resource"</span><span class="p">:</span><span class="w"> </span><span class="s2">"*"</span><span class="p">,</span>
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">      </span><span class="nt">"Condition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">        </span><span class="nt">"StringNotEquals"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">          </span><span class="nt">"aws:ResourceOrgID"</span><span class="p">:</span><span class="w"> </span><span class="s2">"o-your-org-id"</span>
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">        </span><span class="p">}</span>
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">      </span><span class="p">}</span>
-</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">  </span><span class="p">]</span>
-</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="p">}</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">        </span><span class="nt">"StringEquals"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">          </span><span class="nt">"aws:PrincipalOrgID"</span><span class="p">:</span><span class="w"> </span><span class="s2">"o-your-org-id"</span><span class="p">,</span>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">          </span><span class="nt">"aws:ResourceOrgID"</span><span class="p">:</span><span class="w"> </span><span class="s2">"o-your-org-id"</span>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">        </span><span class="p">}</span>
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="w">      </span><span class="p">}</span>
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">    </span><span class="p">},</span>
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">    </span><span class="p">{</span>
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="w">      </span><span class="nt">"Sid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"AllowReadOfRequiredAwsOwnedBuckets"</span><span class="p">,</span>
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="w">      </span><span class="nt">"Effect"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Allow"</span><span class="p">,</span>
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="w">      </span><span class="nt">"Principal"</span><span class="p">:</span><span class="w"> </span><span class="s2">"*"</span><span class="p">,</span>
+</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="w">      </span><span class="nt">"Action"</span><span class="p">:</span><span class="w"> </span><span class="s2">"s3:GetObject"</span><span class="p">,</span>
+</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="w">      </span><span class="nt">"Resource"</span><span class="p">:</span><span class="w"> </span><span class="s2">"arn:aws:s3:::example-aws-owned-bucket/*"</span>
+</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-0-23"><a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="w">  </span><span class="p">]</span>
+</span><span id="__span-0-24"><a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="p">}</span>
 </span></code></pre></div>
+<p>The first statement allows a request only when the calling principal and the bucket both belong to your organization, and everything that no statement allows is denied. The second statement is the explicit allowance for AWS-owned buckets that your workloads read, such as package repositories and agent downloads. Name each bucket instead of widening the first statement.</p>
+<p>The example is minimal. The reference <a href="https://github.com/aws-samples/data-perimeter-policy-examples/tree/main/vpc_endpoint_policies"><abbr title="Simple Storage Service">S3</abbr> endpoint policy</a> also allows AWS service principals (<code>aws:PrincipalIsAWSService</code>), which some services that operate in your network need, and names more AWS-owned buckets, so start from it for the full version.</p>
+<p>Two incorrect designs are common. A policy that constrains only <code>aws:ResourceOrgID</code> lets credentials from any account use your endpoint, so an attacker who holds stolen credentials from outside your organization can move data out through your network. A policy that denies every resource outside the organization breaks workloads that depend on AWS-owned buckets, and the failure appears in production as access denied errors from package managers and agents. Requests without credentials, such as anonymous reads of public data, carry no principal organization and fail the first statement, so allow those by bucket as in the second statement.</p>
+<h4 id="build-a-data-perimeter-from-three-objectives-not-one-policy">Build a data perimeter from three objectives, not one policy<a class="headerlink" href="#build-a-data-perimeter-from-three-objectives-not-one-policy" title="Permanent link">&para;</a></h4>
+<p>A data perimeter is a set of preventive guardrails that allow access only when the identity is trusted, the resource is trusted, and the network is expected. An endpoint policy enforces two of those three at your network edge. The table shows what each policy type enforces. The third objective has to be enforced on the resource, so a design that uses only endpoint policies, or only bucket policies, leaves one side open.</p>
+<table>
+<thead>
+<tr>
+<th>Boundary</th>
+<th>Condition key</th>
+<th>On your network (<abbr title="Virtual Private Cloud">VPC</abbr> endpoint policies)</th>
+<th>On your resources (RCPs and resource policies)</th>
+<th>On your identities (SCPs)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Trusted identities</strong></td>
+<td><code>aws:PrincipalOrgID</code></td>
+<td>Only your identities use your endpoints</td>
+<td>Only your identities access your resources</td>
+<td>Not applicable</td>
+</tr>
+<tr>
+<td><strong>Trusted resources</strong></td>
+<td><code>aws:ResourceOrgID</code></td>
+<td>Only your resources are reachable through your endpoints</td>
+<td>Not applicable</td>
+<td>Your identities access only your resources</td>
+</tr>
+<tr>
+<td><strong>Expected networks</strong></td>
+<td><code>aws:SourceVpce</code>, <code>aws:SourceVpc</code>, <code>aws:SourceIp</code></td>
+<td>Not applicable</td>
+<td>Your resources are reachable only from your networks</td>
+<td>Your identities call AWS only from your networks</td>
+</tr>
+</tbody>
+</table>
+<p>Enforce the third objective on the resource, because no policy on your network can stop a request that never uses your network. A bucket policy that denies requests not arriving through your <abbr title="Virtual Private Cloud">VPC</abbr> endpoints protects one bucket; an RCP applies the same condition to every supported resource in the organization, and SCPs apply the network condition to your own principals. Prefer the organization-wide policy types where they are available, and use bucket policies for the exceptions that need their own rules.</p>
+<p>Plan the exceptions before you enforce, because each one is a failure mode:</p>
+<ul>
+<li><strong>AWS service principals and forward access sessions.</strong> Services such as AWS CloudTrail deliver to your bucket as a service principal from AWS-owned networks, and services such as AWS CloudFormation call other services with your credentials from AWS networks. A network deny blocks both unless it exempts them: exempt <code>aws:PrincipalIsAWSService</code> in RCPs and endpoint policies, and <code>aws:ViaAWSService</code> in RCPs and SCPs. SCPs don't apply to service principals, but they do apply to forward access sessions, because those use your principals' credentials.</li>
+<li><strong>On-premises and internet-based users.</strong> Requests from on premises that reach AWS through a public endpoint arrive from your <abbr title="Network Address Translation">NAT</abbr> or proxy addresses, not from a <abbr title="Virtual Private Cloud">VPC</abbr>. Allow those ranges with <code>aws:SourceIp</code>, and list <abbr title="Internet Protocol version 6">IPv6</abbr> prefixes as well as <abbr title="Internet Protocol version 4">IPv4</abbr> prefixes. The <abbr title="Virtual Private Cloud">VPC</abbr>-based keys are independent of the address family.</li>
+<li><strong>Compute outside your <abbr title="Virtual Private Cloud">VPC</abbr>.</strong> AWS Lambda functions and similar services that run in AWS-owned networks fail a <abbr title="Virtual Private Cloud">VPC</abbr>-based network condition. Run them in your <abbr title="Virtual Private Cloud">VPC</abbr> where the service allows it. For the rest, the <a href="https://github.com/aws-samples/data-perimeter-policy-examples">policy examples</a> exclude a role from the network deny with a principal tag (<code>dp:exclude:network</code>) that the deny checks, which gives those workloads an exception path.</li>
+<li><strong>Cross-Region requests.</strong> An endpoint carries only requests to its own Region. A call to a bucket in another Region leaves through the <abbr title="Network Address Translation">NAT</abbr> gateway or internet gateway and never meets the endpoint policy. Region restrictions in SCPs cover your own principals. For credentials from outside the organization, block the service endpoints of Regions you don't use with egress filtering, as described in <a href="#combine-vpc-endpoint-policies-with-dns-firewall-for-aws-service-traffic">Combine <abbr title="Virtual Private Cloud">VPC</abbr> endpoint policies with <abbr title="Domain Name System">DNS</abbr> Firewall for AWS service traffic</a>.</li>
+</ul>
+<p>Extend the pattern to interface endpoints for AWS APIs such as AWS Key Management Service (AWS KMS), AWS Secrets Manager, and AWS Security Token Service (AWS STS). Attach an endpoint policy that names your organization as the only principal source and, where the service supports <code>aws:ResourceOrgID</code>, as the only resource owner, so that the endpoint serves your keys and secrets and nothing else. Check each service's support in the <a href="https://docs.aws.amazon.com/vpc/latest/privatelink/aws-services-privatelink-support.html">endpoint policy documentation</a>, because a service without endpoint policy support allows full access through the endpoint. Endpoints for services that you or a third party publish also allow full access, as described in <a href="../../connectivity/within-aws/#use-endpoint-policies-for-defense-in-depth">Use endpoint policies for defense in depth</a>.</p>
+<p>Roll out deny policies in stages. First audit with AWS CloudTrail, which records the endpoint that each API call used, and with <abbr title="Virtual Private Cloud">VPC</abbr> Flow Logs, which show API traffic that bypasses your endpoints through the <abbr title="Network Address Translation">NAT</abbr> gateway. Then enforce in a test account that runs your real workloads, and only then move the policy to production organizational units. Validate the policies with <abbr title="Identity and Access Management">IAM</abbr> Access Analyzer before you attach them. An untested deny at the organization root is an outage for every account.</p>
+<p>The perimeter complements <abbr title="Domain Name System">DNS</abbr> Firewall and Network Firewall and doesn't replace them. It decides who may call which AWS resource from which network, but it has no view of traffic to non-AWS destinations or of API calls that skip your endpoints. <abbr title="Domain Name System">DNS</abbr> Firewall and Network Firewall control where traffic can go. For AWS service traffic, policy-based control costs less than content inspection: gateway endpoints have no charge, interface endpoints process data at a lower per-GB rate than Network Firewall (see <a href="https://aws.amazon.com/privatelink/pricing/">PrivateLink pricing</a>), and SCPs and RCPs add no charge.</p>
+<p><strong><em>Key insight:</em></strong> <em>A data perimeter has three sides: trusted identities, trusted resources, and expected networks. Endpoint policies cover two of them at your network edge, and resource-side policies are the only way to cover the third.</em></p>
 <h4 id="combine-vpc-endpoint-policies-with-dns-firewall-for-aws-service-traffic">Combine <abbr title="Virtual Private Cloud">VPC</abbr> endpoint policies with <abbr title="Domain Name System">DNS</abbr> Firewall for AWS service traffic<a class="headerlink" href="#combine-vpc-endpoint-policies-with-dns-firewall-for-aws-service-traffic" title="Permanent link">&para;</a></h4>
 <p><abbr title="Virtual Private Cloud">VPC</abbr> endpoint policies control <em>what</em> you can do through the endpoint (which buckets, which KMS keys). <abbr title="Domain Name System">DNS</abbr> Firewall controls <em>whether</em> the workload can resolve non-endpoint paths to AWS services. Together, they ensure that AWS service traffic stays on the private path and is scoped to authorized resources only.</p>
 <p><strong><em>Key insight:</em></strong> <em>Data exfiltration prevention requires controls at multiple layers — <abbr title="Domain Name System">DNS</abbr> resolution, network path, and API authorization. No single service covers all vectors.</em></p>
@@ -2853,6 +2912,11 @@
 <td>Authorization scoping (restrict to org buckets, specific KMS keys)</td>
 </tr>
 <tr>
+<td><strong>Endpoint Policies + SCPs and RCPs</strong></td>
+<td>Identity and resource scoping at your network edge</td>
+<td>Organization-wide resource-side enforcement of expected networks (data perimeter)</td>
+</tr>
+<tr>
 <td><strong><abbr title="Domain Name System">DNS</abbr> Firewall + CloudWatch</strong></td>
 <td>Domain filtering and blocking</td>
 <td>Alerting on blocked queries, dashboards for egress patterns</td>
@@ -2959,6 +3023,24 @@
 <p><a href="https://docs.aws.amazon.com/vpc/latest/privatelink/what-is-privatelink.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> PrivateLink documentation</a></p>
 </li>
 <li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>Building a Data Perimeter on AWS</strong></p>
+<hr />
+<p>Whitepaper that defines the identity, resource, and network objectives, the policy types that enforce each, and the exceptions to plan for.</p>
+<p><a href="https://docs.aws.amazon.com/whitepapers/latest/building-a-data-perimeter-on-aws/building-a-data-perimeter-on-aws.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Data perimeter whitepaper</a></p>
+</li>
+<li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02.79-.22 1.65-.33 2.5-.33s1.71.11 2.5.33c1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2"/></svg></span> <strong>Data perimeter policy examples</strong></p>
+<hr />
+<p>Sample SCPs, RCPs, and <abbr title="Virtual Private Cloud">VPC</abbr> endpoint policies for each perimeter objective, including the service principal and AWS-owned resource exceptions.</p>
+<p><a href="https://github.com/aws-samples/data-perimeter-policy-examples"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Policy examples repository</a></p>
+</li>
+<li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong><abbr title="Virtual Private Cloud">VPC</abbr> endpoint policies</strong></p>
+<hr />
+<p>How endpoint policies work, which endpoints support them, and the default full-access policy.</p>
+<p><a href="https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-access.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Endpoint policy documentation</a></p>
+</li>
+<li>
 <p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M7 15h2c0 1.08 1.37 2 3 2s3-.92 3-2c0-1.1-1.04-1.5-3.24-2.03C9.64 12.44 7 11.78 7 9c0-1.79 1.47-3.31 3.5-3.82V3h3v2.18C15.53 5.69 17 7.21 17 9h-2c0-1.08-1.37-2-3-2s-3 .92-3 2c0 1.1 1.04 1.5 3.24 2.03C14.36 11.56 17 12.22 17 15c0 1.79-1.47 3.31-3.5 3.82V21h-3v-2.18C8.47 18.31 7 16.79 7 15"/></svg></span> <strong><abbr title="Network Address Translation">NAT</abbr> gateway pricing</strong></p>
 <hr />
 <p>Per-hour and per-GB processing charges that drive the cost case for <abbr title="Virtual Private Cloud">VPC</abbr> endpoints and <abbr title="Domain Name System">DNS</abbr> Firewall as first-line controls.</p>
@@ -3010,7 +3092,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 19:16:52 UTC">December 15, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 21:36:57 UTC">December 15, 2026</span>
   </span>
 
     
