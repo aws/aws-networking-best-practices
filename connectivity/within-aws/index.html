@@ -3222,6 +3222,59 @@
 <li><strong>Keep private <abbr title="Domain Name System">DNS</abbr> narrow.</strong> A managed zone answers for every name under its domain, so a zone for a broad parent domain stops other names under it from resolving. Keep the default of managing zones only for verified domains. For a group configuration with specified domains, include a wildcard for the group domain, or <abbr title="Virtual Private Cloud">VPC</abbr> Lattice creates no records for the group.</li>
 <li><strong>Treat private <abbr title="Domain Name System">DNS</abbr> changes as a reconnect.</strong> Changes to private <abbr title="Domain Name System">DNS</abbr> settings apply only to resource configurations connected afterward. Configurations that are already connected keep their old behavior until they are reconnected, which interrupts them. An endpoint for a single resource configuration has to be recreated. Before turning private <abbr title="Domain Name System">DNS</abbr> on later, enable the <abbr title="Virtual Private Cloud">VPC</abbr>'s <abbr title="Domain Name System">DNS</abbr> hostnames and <abbr title="Domain Name System">DNS</abbr> resolution attributes. The update doesn't check them, so names stay unresolvable until both are on.</li>
 </ul>
+<h4 id="reach-private-mcp-servers-and-internal-apis-from-amazon-bedrock-agentcore-gateway">Reach private MCP servers and internal APIs from Amazon Bedrock AgentCore Gateway<a class="headerlink" href="#reach-private-mcp-servers-and-internal-apis-from-amazon-bedrock-agentcore-gateway" title="Permanent link">&para;</a></h4>
+<p>Amazon Bedrock AgentCore Gateway reaches private Model Context Protocol (MCP) servers and internal REST APIs through <abbr title="Virtual Private Cloud">VPC</abbr> Lattice when you configure a <code>privateEndpoint</code> on the gateway target. Traffic stays private through a resource gateway and resource configuration. For a backend in the gateway's account, or in another account that shares its resource configuration through AWS RAM, you don't need <abbr title="Virtual Private Cloud">VPC</abbr> peering, AWS Transit Gateway, or a public proxy. Private MCP is a supported pattern. See <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-vpc-egress.html"><abbr title="Virtual Private Cloud">VPC</abbr> egress for Gateway targets</a> and <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/vpc-egress-private-endpoints.html">Connect to private resources in your <abbr title="Virtual Private Cloud">VPC</abbr> using <abbr title="Virtual Private Cloud">VPC</abbr> Lattice</a>.</p>
+<p>Choose the mode by who must own the <abbr title="Virtual Private Cloud">VPC</abbr> Lattice resources and where the backend lives:</p>
+<table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Managed <abbr title="Virtual Private Cloud">VPC</abbr> resources</th>
+<th>Self-managed Lattice resources</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What you provide</strong></td>
+<td><abbr title="Virtual Private Cloud">VPC</abbr>, subnets, and optional security groups. AgentCore creates the resource gateway and resource configuration</td>
+<td>You create the resource gateway and resource configuration and pass the resource configuration ID to the target</td>
+</tr>
+<tr>
+<td><strong>Cross-account backends</strong></td>
+<td>Not supported. Use <abbr title="Virtual Private Cloud">VPC</abbr> peering, Transit Gateway, or AWS Cloud WAN</td>
+<td>Supported by sharing the resource configuration through AWS RAM</td>
+</tr>
+<tr>
+<td><strong>Visibility and revocation</strong></td>
+<td>The only resource in your account is a read-only resource gateway that you can't configure</td>
+<td>You see which backends are connected, who has access, and you can revoke each backend separately</td>
+</tr>
+<tr>
+<td><strong>Permissions</strong></td>
+<td>Amazon <abbr title="Elastic Compute Cloud">EC2</abbr> permissions and the AgentCore service-linked role. No <abbr title="Virtual Private Cloud">VPC</abbr> Lattice <abbr title="Identity and Access Management">IAM</abbr> permissions or SCP changes</td>
+<td><abbr title="Virtual Private Cloud">VPC</abbr> Lattice <abbr title="Identity and Access Management">IAM</abbr> permissions to create resource gateways, resource configurations, and service network associations, which can need SCP changes where your organization restricts <abbr title="Virtual Private Cloud">VPC</abbr> Lattice</td>
+</tr>
+<tr>
+<td><strong>Choose it when</strong></td>
+<td>The gateway and the backend are in the same account and you want the simplest setup</td>
+<td>The backend is in another account, which is the usual case in a multi-account environment, or you need visibility, per-backend revocation, or shared resource configurations</td>
+</tr>
+</tbody>
+</table>
+<p>Several design decisions apply in both modes:</p>
+<ul>
+<li><strong>Use a routing domain to consolidate.</strong> A <code>routingDomain</code> routes traffic through an intermediate <abbr title="Virtual Private Cloud">VPC</abbr> endpoint or internal load balancer while the request keeps the backend's real domain as the <abbr title="Transport Layer Security">TLS</abbr> server name. Use it to put several backends behind one entry point, such as a private API Gateway through its <abbr title="Virtual Private Cloud">VPC</abbr> endpoint, so that you operate fewer resource configurations.</li>
+<li><strong>Plan certificate trust.</strong> By default the gateway trusts only certificates from public certificate authorities. For a private certificate authority, register the CA certificate on the target so that the gateway trusts it directly. Front the server with an internal Application Load Balancer that uses a public ACM certificate only when you can't do that. Monitor the expiry of the CA certificates that you register.</li>
+<li><strong>Keep identity providers private too.</strong> If the OAuth identity provider runs in your <abbr title="Virtual Private Cloud">VPC</abbr>, use the private identity provider support so that token traffic doesn't leave the private path.</li>
+<li><strong>Scope security groups to the backend port.</strong> Always pass a dedicated security group for the resource gateway. In managed mode, a target without one gets the <abbr title="Virtual Private Cloud">VPC</abbr>'s default security group. Allow only the port that the backend listens on, usually <abbr title="Transmission Control Protocol">TCP</abbr> 443. The resource gateway is a network entry point into the <abbr title="Virtual Private Cloud">VPC</abbr>, so a broad rule extends reach beyond the one backend.</li>
+<li><strong>Plan addresses and Availability Zones.</strong> The resource gateway consumes an IP address in each subnet that you specify, so reserve space for it. In self-managed mode, the resource gateway's port range and IP addresses also cap concurrent connections, and each port waits 350 seconds after a connection closes before reuse, so size high-traffic backends for connection churn. In managed mode, subnets must be in Availability Zones that AgentCore Gateway supports, which you identify by Availability Zone ID because names map differently per account. Choose the <abbr title="Internet Protocol version 4">IPv4</abbr> or <abbr title="Internet Protocol version 6">IPv6</abbr> address type for the resource configuration deliberately, and test the backend over the family that you choose.</li>
+<li><strong>Set <abbr title="Domain Name System">DNS</abbr> TTLs for rolling deployments.</strong> <abbr title="Virtual Private Cloud">VPC</abbr> Lattice routes by IP address, so a backend whose addresses change during a deployment needs <abbr title="Domain Name System">DNS</abbr> TTLs short enough that the change doesn't break connectivity.</li>
+<li><strong>Authenticate inbound requests.</strong> A gateway that has private targets requires inbound authorization, with a narrow exception that the documentation describes for gateways that use an interceptor function.</li>
+<li><strong>Account for cost.</strong> Both modes pay <abbr title="Virtual Private Cloud">VPC</abbr> Lattice data processing per GB. Self-managed mode also pays an hourly charge per <abbr title="Virtual Private Cloud">VPC</abbr> resource on a service network, so a routing domain that puts several backends behind one resource configuration reduces that charge. See <a href="https://aws.amazon.com/vpc/lattice/pricing/">Amazon <abbr title="Virtual Private Cloud">VPC</abbr> Lattice pricing</a>.</li>
+</ul>
+<p>Check the target-type constraints before you design around private targets. The private endpoint applies per domain, so a schema that references several private backends can need extra steps, some target types need an AWS Support request to enable private connectivity, and a private API Gateway isn't a native target type, so you export it as an OpenAPI schema and use a routing domain that points to its <abbr title="Virtual Private Cloud">VPC</abbr> endpoint. These constraints change as the service evolves, so confirm them in the <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-vpc-egress.html"><abbr title="Virtual Private Cloud">VPC</abbr> egress documentation</a> before you commit to a design.</p>
+<p>Account placement decides how a backend in another account is reached. Managed mode reaches it through hub connectivity such as <abbr title="Virtual Private Cloud">VPC</abbr> peering, Transit Gateway, or Cloud WAN, which needs non-overlapping CIDRs and widens reach to the whole <abbr title="Virtual Private Cloud">VPC</abbr>. Self-managed mode with AWS RAM reaches it without hub connectivity, which is why it is the default in a multi-account environment. The alternative to avoid is a public MCP endpoint with IP allow-lists, which keeps traffic on the internet path and adds compliance scope. An AWS PrivateLink endpoint service with a Network Load Balancer also works, but adds a load balancer to operate, and <a href="#how-vpc-lattice-relates-to-aws-privatelink"><abbr title="Virtual Private Cloud">VPC</abbr> Resources replace that pattern</a> in most cases. For the service-side view of the same pattern, see <a href="../../application-networking/service-to-service/#cross-vpc-and-cross-account-service-access">Cross-<abbr title="Virtual Private Cloud">VPC</abbr> and cross-account service access</a>. More patterns are in the <a href="https://aws.amazon.com/blogs/networking-and-content-delivery/private-connectivity-patterns-for-amazon-bedrock-agentcore-gateway-targets/">AWS blog post on private connectivity for AgentCore Gateway targets</a>.</p>
+<p><strong><em>Key insight:</em></strong> <em>Configure a <code>privateEndpoint</code> on the AgentCore Gateway target to keep MCP and API traffic private. Account placement decides the mode: use self-managed mode with AWS RAM sharing for backends in other accounts, and managed mode for same-account backends.</em></p>
 <h4 id="plan-for-ipv6-from-the-start">Plan for <abbr title="Internet Protocol version 6">IPv6</abbr> from the start<a class="headerlink" href="#plan-for-ipv6-from-the-start" title="Permanent link">&para;</a></h4>
 <p>Create resource gateways as dual-stack. The address type can't be updated after creation, so adding <abbr title="Internet Protocol version 6">IPv6</abbr> later means recreating the gateway. Dual-stack also avoids the limits of an <abbr title="Internet Protocol version 6">IPv6</abbr>-only gateway: it requires <abbr title="Internet Protocol version 6">IPv6</abbr>-only subnets and a resource with an <abbr title="Internet Protocol version 6">IPv6</abbr> address, and it can't use <code>IN_VPC</code> as its <em><abbr title="Domain Name System">DNS</abbr> resolution setting</em>, which domain-name targets in a Route 53 private hosted zone or on a private <abbr title="Domain Name System">DNS</abbr> server need. A dual-stack gateway reaches either an <abbr title="Internet Protocol version 4">IPv4</abbr> or an <abbr title="Internet Protocol version 6">IPv6</abbr> resource, as long as its subnets have both address ranges. With any address type, domain-name targets that resolve to public <abbr title="Internet Protocol version 6">IPv6</abbr> addresses aren't supported.</p>
 <p>Consumers and the resource don't need to use the same IP version. The gateway's address type is independent of the consumer's endpoint or service network <abbr title="Virtual Private Cloud">VPC</abbr> association, so each side can move to <abbr title="Internet Protocol version 6">IPv6</abbr> on its own schedule. Tunnel endpoints are the exception, because they carry the consumer's packets unchanged inside GENEVE. The endpoint's address type sets only the outer packet. The inner packet's IP version follows the address ranges of the shared network segment, which can have <abbr title="Internet Protocol version 4">IPv4</abbr> ranges, <abbr title="Internet Protocol version 6">IPv6</abbr> ranges, or both, so consumers of a <abbr title="Classless Inter-Domain Routing">CIDR</abbr>-range configuration must send inner packets in a version the segment uses.</p>
@@ -3304,6 +3357,11 @@
 <td>Exposure of on-premises resources to AWS consumers through a provider <abbr title="Virtual Private Cloud">VPC</abbr>, without extending hybrid connectivity to each consumer <abbr title="Virtual Private Cloud">VPC</abbr></td>
 <td>Hybrid connectivity terminating in the provider <abbr title="Virtual Private Cloud">VPC</abbr></td>
 </tr>
+<tr>
+<td><strong><abbr title="Virtual Private Cloud">VPC</abbr> Resources + Amazon Bedrock AgentCore Gateway</strong></td>
+<td>Private access from agent gateway targets to MCP servers and internal APIs, with the resource gateway as the only entry point into the <abbr title="Virtual Private Cloud">VPC</abbr></td>
+<td>The agent runtime, tool authorization, and the OAuth identity provider</td>
+</tr>
 </tbody>
 </table>
 <h3 id="documentation_2">Documentation<a class="headerlink" href="#documentation_2" title="Permanent link">&para;</a></h3>
@@ -3344,6 +3402,12 @@
 <hr />
 <p>How tunnel endpoints work for <abbr title="Classless Inter-Domain Routing">CIDR</abbr>-range configurations, including GENEVE encapsulation requirements, <abbr title="Domain Name System">DNS</abbr> resolution through the tunnel, and Availability Zone placement.</p>
 <p><a href="https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-access-cidr-ranges.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Documentation</a></p>
+</li>
+<li>
+<p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 9h5.5L13 3.5zM6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4c0-1.11.89-2 2-2m9 16v-2H6v2zm3-4v-2H6v2z"/></svg></span> <strong>AgentCore Gateway <abbr title="Virtual Private Cloud">VPC</abbr> egress</strong></p>
+<hr />
+<p>How Gateway targets reach private MCP servers and internal APIs through <abbr title="Virtual Private Cloud">VPC</abbr> Lattice, including managed and self-managed modes, routing domains, and private certificate authorities.</p>
+<p><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-vpc-egress.html"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> <abbr title="Virtual Private Cloud">VPC</abbr> egress for Gateway targets</a></p>
 </li>
 </ul>
 </div>
@@ -3889,7 +3953,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 06:24:21 UTC">December 13, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 19:55:16 UTC">December 15, 2026</span>
   </span>
 
     

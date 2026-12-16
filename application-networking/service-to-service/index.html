@@ -2526,7 +2526,7 @@
 </tr>
 </tbody>
 </table>
-<p>The connectivity-side treatment of these options lives in the <a href="../../connectivity/within-aws/">Within AWS</a> page.</p>
+<p>The connectivity-side treatment of these options lives in the <a href="../../connectivity/within-aws/">Within AWS</a> page. The same <abbr title="Virtual Private Cloud">VPC</abbr> Lattice approach covers agent traffic: Amazon Bedrock AgentCore Gateway reaches private MCP servers and internal APIs through a <code>privateEndpoint</code> on the target, as described in <a href="../../connectivity/within-aws/#reach-private-mcp-servers-and-internal-apis-from-amazon-bedrock-agentcore-gateway">Reach private MCP servers and internal APIs from Amazon Bedrock AgentCore Gateway</a>.</p>
 <h2 id="asynchronous-service-to-service-patterns">Asynchronous service-to-service patterns<a class="headerlink" href="#asynchronous-service-to-service-patterns" title="Permanent link">&para;</a></h2>
 <p>Not every service-to-service interaction is request/response. Many of the most operationally healthy patterns are asynchronous: the producer publishes an event or message and moves on; the consumer reacts when it can. Asynchronous communication absorbs traffic spikes through buffering, decouples deployment cadence between producer and consumer, and removes the synchronous failure mode where a slow downstream call blocks the upstream caller.</p>
 <p>This page is a <em>networking</em> best-practices guide, not an event-driven-architecture guide. The core async building blocks (<a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-what-is.html">Amazon EventBridge</a>, <a href="https://docs.aws.amazon.com/sns/latest/dg/welcome.html">Amazon SNS</a>, <a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html">Amazon SQS</a>, <a href="https://docs.aws.amazon.com/streams/latest/dev/introduction.html">Amazon Kinesis</a>, <a href="https://docs.aws.amazon.com/step-functions/latest/dg/welcome.html">AWS Step Functions</a>) are AWS services in their own right, with their own depth of documentation. The networking-relevant question for this page is narrower: when an asynchronous workflow needs to <strong>call a synchronous service in a <abbr title="Virtual Private Cloud">VPC</abbr></strong> (a private API on <abbr title="Elastic Compute Cloud">EC2</abbr>, Amazon ECS, Amazon EKS, or behind an internal load balancer), how should that call be made?</p>
@@ -2725,7 +2725,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 6, 2026 11:19:35 UTC">December 6, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 06:16:04 UTC">December 13, 2026</span>
   </span>
 
     
