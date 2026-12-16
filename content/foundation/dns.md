@@ -376,12 +376,12 @@ Keep registration separate from DNS hosting. The registrar account and the accou
 
 Protect the registration itself:
 
-* **Turn on the transfer lock.** [Locking a domain](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-lock.html) prevents the domain from being transferred to another registrar without an explicit unlock.
-* **Turn on auto-renew, and monitor it.** [Renewing a domain](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-renew.html) fails silently when a payment method expires, and an expired domain takes down every name under it. Alarm on upcoming expiry, as you would for a certificate.
+* **Turn on the transfer lock.** [Locking a domain](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-lock.html) prevents the domain from being transferred to another registrar without an explicit unlock, where the TLD registry supports it.
+* **Turn on auto-renew, and monitor it.** Route 53 [emails the registrant contact](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-renew.html) before a domain expires and when a renewal fails, so a failed renewal is only as visible as that mailbox. An expired domain takes down every name under it, so track expiration dates as you would certificate expiry.
 * **Use a monitored role mailbox for registrant contacts.** A mailbox tied to one person's account stops receiving verification and renewal notices when that person leaves. Verification emails that go unanswered can suspend a domain.
 * **Treat the TLD's registration rules as lead time.** Registries differ in what they require, how long registration and transfer take, and which contacts they verify, so plan a new domain or a TLD change as a project with lead time. See [Domains you can register](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/registrar-tld-list.html) for the current list instead of designing around a fixed set.
 
-This decision belongs in the account boundary planning that precedes the first workload, because moving a registered domain between accounts later takes a transfer between accounts and a change of the dependency chain.
+This decision belongs in the account boundary planning that precedes the first workload, because the failure is unrecoverable once a dependent account closes. Moving a registration between AWS accounts later is a [documented transfer](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-transfer-between-aws-accounts.html), so placement is reversible until then.
 
 ***Key insight:*** *Register domains in a protected account that no workload account depends on for recovery, and keep root user email off any domain that lives in the account it recovers.*
 
