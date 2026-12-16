@@ -2478,6 +2478,37 @@
 <li><strong>Re-encrypt to the origin only when the workload's compliance baseline requires end-to-end <abbr title="Transport Layer Security">TLS</abbr></strong>. The vast majority of L7 traffic terminates at the <abbr title="Application Load Balancer">ALB</abbr> and uses HTTP from the <abbr title="Application Load Balancer">ALB</abbr> to the targets.</li>
 <li><strong>For workloads that authenticate clients by certificate, use <a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/mutual-authentication.html">mutual <abbr title="Transport Layer Security">TLS</abbr></a></strong>. Choose <code>passthrough</code> mode if backend services need the full client certificate chain to make their own authentication decisions, or <code>verify</code> mode if the <abbr title="Application Load Balancer">ALB</abbr> itself should perform X.509 authentication using a CA bundle. <abbr title="Transport Layer Security">TLS</abbr> session resumption is not supported with mTLS, so factor that into the connection-rate budget.</li>
 </ul>
+<h4 id="decide-how-a-revoked-client-certificate-stops-working">Decide how a revoked client certificate stops working<a class="headerlink" href="#decide-how-a-revoked-client-certificate-stops-working" title="Permanent link">&para;</a></h4>
+<p>With mutual <abbr title="Transport Layer Security">TLS</abbr> on an <abbr title="Application Load Balancer">ALB</abbr>, a compromised client certificate keeps working until something rejects it, so decide how revocation happens before you choose a mode. The AWS documentation describes verify mode as authenticating clients <a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/mutual-authentication.html">optionally with revocation checks</a>, so revocation checking is a decision, not a default.</p>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Who checks revocation</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Passthrough</strong></td>
+<td>The targets. The <abbr title="Application Load Balancer">ALB</abbr> sends the client certificate chain to the target in HTTP headers without verifying it</td>
+<td>Implement revocation checking in the application or a sidecar, because nothing in front of it rejects a revoked certificate</td>
+</tr>
+<tr>
+<td><strong>Verify, with a certificate revocation list</strong></td>
+<td>The <abbr title="Application Load Balancer">ALB</abbr>, against the revocation list in the trust store</td>
+<td>Add a revocation list to the trust store, and make updating it part of the revocation process</td>
+</tr>
+<tr>
+<td><strong>Verify, without a revocation list</strong></td>
+<td>Nobody. The <abbr title="Application Load Balancer">ALB</abbr> checks that the certificate chains to the trust store, and no list rejects a revoked certificate</td>
+<td>Use only where short-lived client certificates make revocation unnecessary</td>
+</tr>
+</tbody>
+</table>
+<p>If you need revocation in verify mode, the <abbr title="Application Load Balancer">ALB</abbr> supports certificate revocation lists in the trust store. Treat the list as a snapshot: the load balancer reads it from the Amazon <abbr title="Simple Storage Service">S3</abbr> location and object version that you add to the <a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/configuring-mtls-with-elb.html">trust store</a>, so a revoked certificate stays valid until you add an updated list, and the time between revocation and the next update is the window in which the revoked certificate still authenticates. Decide how long that window can be, automate publishing and adding the list at that cadence, and monitor that the process runs, because a stale list fails silently. See <a href="#use-tls-and-mutual-tls-on-nlb-only-when-l4-tls-is-the-requirement">Use <abbr title="Transport Layer Security">TLS</abbr> and mutual <abbr title="Transport Layer Security">TLS</abbr> on <abbr title="Network Load Balancer">NLB</abbr> only when L4 <abbr title="Transport Layer Security">TLS</abbr> is the requirement</a> for the same reasoning on Network Load Balancer, and the <a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-limits.html"><abbr title="Application Load Balancer">ALB</abbr> quotas</a> for the limits on trust stores, CA certificates, and revocation lists.</p>
+<p>Short-lived client certificates are the alternative when list updates are impractical: a certificate that expires within hours or days limits the exposure of a compromised key without any list. The cost is an issuance and renewal pipeline that every client must run reliably, so use it where you control the clients, such as services and devices that you provision.</p>
+<p><strong><em>Key insight:</em></strong> <em>In verify mode, revocation takes effect only when you add an updated revocation list, so design the cadence or use short-lived certificates. In passthrough mode, the targets own revocation.</em></p>
 <h4 id="plan-for-availability-zone-resilience">Plan for Availability Zone resilience<a class="headerlink" href="#plan-for-availability-zone-resilience" title="Permanent link">&para;</a></h4>
 <ul>
 <li><strong>Run <abbr title="Application Load Balancer">ALB</abbr> in at least two Availability Zones and ideally three</strong> for production. <abbr title="Application Load Balancer">ALB</abbr> itself is highly available across enabled Availability Zones; the limit is your subnet sizing and the Availability Zones your targets actually run in.</li>
@@ -3073,7 +3104,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 7, 2026 22:35:54 UTC">December 7, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 13, 2026 07:44:59 UTC">December 13, 2026</span>
   </span>
 
     
