@@ -121,6 +121,22 @@ ALB terminates TLS using certificates managed by [AWS Certificate Manager](https
 * **Re-encrypt to the origin only when the workload's compliance baseline requires end-to-end TLS**. The vast majority of L7 traffic terminates at the ALB and uses HTTP from the ALB to the targets.
 * **For workloads that authenticate clients by certificate, use [mutual TLS](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/mutual-authentication.html)**. Choose `passthrough` mode if backend services need the full client certificate chain to make their own authentication decisions, or `verify` mode if the ALB itself should perform X.509 authentication using a CA bundle. TLS session resumption is not supported with mTLS, so factor that into the connection-rate budget.
 
+#### Decide how a revoked client certificate stops working
+
+With mutual TLS on an ALB, a compromised client certificate keeps working until something rejects it, so decide how revocation happens before you choose a mode. The AWS documentation describes verify mode as authenticating clients [optionally with revocation checks](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/mutual-authentication.html), so revocation checking is a decision, not a default.
+
+| Mode | Who checks revocation | What to do |
+| --- | --- | --- |
+| **Passthrough** | The targets. The ALB sends the client certificate chain to the target in HTTP headers without verifying it | Implement revocation checking in the application or a sidecar, because nothing in front of it rejects a revoked certificate |
+| **Verify, with a certificate revocation list** | The ALB, against the revocation list in the trust store | Add a revocation list to the trust store, and make updating it part of the revocation process |
+| **Verify, without a revocation list** | Nobody. The ALB checks that the certificate chains to the trust store, and no list rejects a revoked certificate | Use only where short-lived client certificates make revocation unnecessary |
+
+If you need revocation in verify mode, the ALB supports certificate revocation lists in the trust store. Treat the list as a snapshot: the load balancer reads it from the Amazon S3 location and object version that you add to the [trust store](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/configuring-mtls-with-elb.html), so a revoked certificate stays valid until you add an updated list, and the time between revocation and the next update is the window in which the revoked certificate still authenticates. Decide how long that window can be, automate publishing and adding the list at that cadence, and monitor that the process runs, because a stale list fails silently. See [Use TLS and mutual TLS on NLB only when L4 TLS is the requirement](#use-tls-and-mutual-tls-on-nlb-only-when-l4-tls-is-the-requirement) for the same reasoning on Network Load Balancer, and the [ALB quotas](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-limits.html) for the limits on trust stores, CA certificates, and revocation lists.
+
+Short-lived client certificates are the alternative when list updates are impractical: a certificate that expires within hours or days limits the exposure of a compromised key without any list. The cost is an issuance and renewal pipeline that every client must run reliably, so use it where you control the clients, such as services and devices that you provision.
+
+***Key insight:*** *In verify mode, revocation takes effect only when you add an updated revocation list, so design the cadence or use short-lived certificates. In passthrough mode, the targets own revocation.*
+
 #### Plan for Availability Zone resilience
 
 * **Run ALB in at least two Availability Zones and ideally three** for production. ALB itself is highly available across enabled Availability Zones; the limit is your subnet sizing and the Availability Zones your targets actually run in.
