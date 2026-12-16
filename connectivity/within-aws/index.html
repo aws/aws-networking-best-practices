@@ -3470,7 +3470,7 @@
 </tr>
 <tr>
 <td><strong>Static routes</strong></td>
-<td>Use explicit routes where only selected CIDRs should cross a boundary. <abbr title="Virtual Private Cloud">VPC</abbr> propagation includes every <abbr title="Virtual Private Cloud">VPC</abbr> <abbr title="Classless Inter-Domain Routing">CIDR</abbr>, so use static routes for the routable ranges when secondary ranges such as <code>100.64.0.0/10</code> must stay local or may overlap elsewhere</td>
+<td>Use explicit routes where only selected CIDRs should cross a boundary. <abbr title="Virtual Private Cloud">VPC</abbr> propagation includes every <abbr title="Virtual Private Cloud">VPC</abbr> <abbr title="Classless Inter-Domain Routing">CIDR</abbr>, so use static routes for the routable ranges when secondary ranges such as <code>100.64.0.0/10</code> must stay local or may overlap elsewhere. Workloads in those ranges reach other networks through a private <abbr title="Network Address Translation">NAT</abbr> gateway (see <a href="../../foundation/cidr/#keep-routable-space-small-and-spend-non-routable-space-freely">Keep routable space small and spend non-routable space freely</a>)</td>
 </tr>
 <tr>
 <td><strong>Policy-Based Routing</strong></td>
