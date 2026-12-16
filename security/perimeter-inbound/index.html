@@ -2316,6 +2316,49 @@
 <h4 id="consider-the-cost-model-carefully">Consider the cost model carefully<a class="headerlink" href="#consider-the-cost-model-carefully" title="Permanent link">&para;</a></h4>
 <p><abbr title="Gateway Load Balancer">GWLB</abbr> charges per hour per endpoint plus per-GB data processing. On top of that, you pay for the <abbr title="Elastic Compute Cloud">EC2</abbr> instances (or marketplace AMIs) running the firewall appliances, their licensing, and the operational cost of managing a fleet. For organizations already committed to a vendor and running those appliances on-premises, <abbr title="Gateway Load Balancer">GWLB</abbr> extends that investment into AWS. For organizations without an existing vendor commitment, Network Firewall is almost always more cost-effective and operationally simpler.</p>
 <p><strong><em>Key insight:</em></strong> <em><abbr title="Gateway Load Balancer">GWLB</abbr> is not a competitor to Network Firewall — it's a deployment mechanism for third-party appliances. Choose based on whether you need AWS-managed inspection (Network Firewall) or vendor-specific inspection (<abbr title="Gateway Load Balancer">GWLB</abbr> + appliances). Many organizations use both: Network Firewall for standard <abbr title="Virtual Private Cloud">VPC</abbr> inspection and <abbr title="Gateway Load Balancer">GWLB</abbr> for specialized workloads that require vendor-specific capabilities.</em></p>
+<h4 id="move-from-a-firewall-appliance-fleet-to-network-firewall-or-stay">Move from a firewall appliance fleet to Network Firewall, or stay<a class="headerlink" href="#move-from-a-firewall-appliance-fleet-to-network-firewall-or-stay" title="Permanent link">&para;</a></h4>
+<p>Decide on the capabilities the current policy needs, not on the product. A team that already runs a third-party firewall fleet behind Gateway Load Balancer (<abbr title="Gateway Load Balancer">GWLB</abbr>) has three common failure points: assuming that the policy converts one-to-one, moving every <abbr title="Virtual Private Cloud">VPC</abbr> at once, and losing inspection coverage without noticing. This guidance is vendor-neutral.</p>
+<table>
+<thead>
+<tr>
+<th>Decision factor</th>
+<th>Stay on <abbr title="Gateway Load Balancer">GWLB</abbr> with the appliances</th>
+<th>Move to Network Firewall</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Required capabilities</strong></td>
+<td>The policy relies on a capability that Network Firewall doesn't provide, such as application identification, URL categories, a specific threat feed, or a decryption model</td>
+<td>Every capability the policy relies on has an equivalent in Network Firewall, including its <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-policy-versions.html">Next Generation policy</a></td>
+</tr>
+<tr>
+<td><strong>Management</strong></td>
+<td>Policy is managed in the vendor's central console across on-premises and AWS, and that consistency is a requirement</td>
+<td>Policy is managed per firewall with AWS tooling and <a href="#use-firewall-manager-as-the-single-pane-for-cross-account-perimeter-policy">Firewall Manager</a></td>
+</tr>
+<tr>
+<td><strong>Operating model</strong></td>
+<td>Your team has the vendor skills and runs the fleet well</td>
+<td>You want AWS to run the data plane, with no instance patching, scaling, or appliance licensing</td>
+</tr>
+<tr>
+<td><strong>Cost</strong></td>
+<td>Appliance licensing, instances, and <abbr title="Gateway Load Balancer">GWLB</abbr> endpoint hours and per-GB processing, plus the team that runs the fleet</td>
+<td>Network Firewall endpoint hours and per-GB processing, with no licensing or instances</td>
+</tr>
+</tbody>
+</table>
+<p>Work through the decision in this order:</p>
+<ol>
+<li><strong>List the required capabilities.</strong> Take them from what the current policy uses, such as application identification, URL categories, threat feeds, decryption, and central management, and check each against Network Firewall and its Next Generation policy. A required capability that has no equivalent is the reason to stay on <abbr title="Gateway Load Balancer">GWLB</abbr>. A capability that nobody uses isn't a reason to stay.</li>
+<li><strong>Treat policy translation as design work, not a conversion.</strong> Vendor rule bases are built around constructs such as zones, application identifiers, and user identity that have no one-to-one mapping to Network Firewall rules. Use the hit counts and traffic logs from the current fleet to find the rules that carry traffic, retire the rest instead of porting them, and rebuild the allow-list around domains and Suricata-compatible rules. For egress policies, <a href="../outbound/">Outbound Controls</a> covers domain filtering and default-deny design. Rule order and default actions behave differently in Network Firewall, so test them as new rules.</li>
+<li><strong>Compare the operating model and the cost.</strong> Model appliance licensing, instance and <abbr title="Gateway Load Balancer">GWLB</abbr> endpoint costs, and fleet operations against Network Firewall endpoint hours and per-GB processing for the paths you would inspect. See <a href="#cost-implications">Cost implications</a>. Count only the traffic that needs inspection, which means the flows that cross a trust boundary between segments, on-premises networks, or other clouds, because inspecting flows inside one trust zone adds cost in both designs without adding protection.</li>
+<li><strong>Migrate in stages.</strong> Pilot Network Firewall on one low-risk <abbr title="Virtual Private Cloud">VPC</abbr> in <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-policy-v2-policy-mode.html">monitor mode</a>, and compare its alerts with what the appliances blocked for that <abbr title="Virtual Private Cloud">VPC</abbr> before the move. Monitor mode blocks nothing, so the pilot <abbr title="Virtual Private Cloud">VPC</abbr> has no blocking while it runs: pick a <abbr title="Virtual Private Cloud">VPC</abbr> whose traffic you accept as monitor-only, keep the pilot short, and expect some differences because monitor logs approximate enforce mode without matching it flow for flow. Switch the pilot to enforce mode once the alerts match. Then move one <abbr title="Virtual Private Cloud">VPC</abbr> or segment at a time by changing its route tables, and keep rollback as a route table change back to the <abbr title="Gateway Load Balancer">GWLB</abbr> endpoint. Schedule each move in a change window, because <a href="../../connectivity/within-aws/#attach-inspection-using-a-network-function-attachment">moving traffic to a different firewall path</a> can interrupt in-flight connections. Keep the appliances and their licenses until the last segment has run on Network Firewall long enough to cover your traffic cycles.</li>
+<li><strong>Keep logging and security monitoring working.</strong> Network Firewall logs have their own format and destinations, so map the fields your SIEM parsers and alerts use before the first move, and send both log streams to the SIEM during the transition. A migration that silently breaks log ingestion also breaks the detections that depend on it.</li>
+</ol>
+<p>Confirm that the new design inspects both address families as the fleet did. A fleet that inspects <abbr title="Internet Protocol version 6">IPv6</abbr> and a firewall that doesn't, or the reverse, leaves one family without inspection after the move.</p>
+<p><strong><em>Key insight:</em></strong> <em>Move to Network Firewall when every capability your policy actually uses has an equivalent, and stay on <abbr title="Gateway Load Balancer">GWLB</abbr> when one doesn't. Either way, translate the policy, migrate one segment at a time, and keep rollback as a route table change.</em></p>
 <h3 id="aws-firewall-manager">AWS Firewall Manager<a class="headerlink" href="#aws-firewall-manager" title="Permanent link">&para;</a></h3>
 <h4 id="use-firewall-manager-as-the-single-pane-for-cross-account-perimeter-policy">Use Firewall Manager as the single pane for cross-account perimeter policy<a class="headerlink" href="#use-firewall-manager-as-the-single-pane-for-cross-account-perimeter-policy" title="Permanent link">&para;</a></h4>
 <p>Firewall Manager is not a firewall — it is a policy management service that deploys and enforces security group rules, AWS <abbr title="Web Application Firewall">WAF</abbr> WebACLs, Shield Advanced associations, Network Firewall policies, and <abbr title="Domain Name System">DNS</abbr> Firewall rules across every account in your Organization. Without Firewall Manager, each account team must independently configure these controls, leading to drift, gaps, and inconsistent baselines.</p>
@@ -2612,7 +2655,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 19:51:20 UTC">December 15, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 19:52:50 UTC">December 15, 2026</span>
   </span>
 
     
