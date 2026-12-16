@@ -3683,6 +3683,12 @@
 <td>Service network shared via RAM</td>
 <td>Service network or resource configuration shared via RAM</td>
 </tr>
+<tr>
+<td>Cross-Region</td>
+<td>Native cross-Region interface endpoints, to endpoint services in the Regions the provider lists and to supported AWS services</td>
+<td>No native cross-Region access; the service network is Regional</td>
+<td>No native cross-Region access; resource configurations are Regional</td>
+</tr>
 </tbody>
 </table>
 <p>For new HTTP/HTTPS/gRPC service-to-service communication, <abbr title="Virtual Private Cloud">VPC</abbr> Lattice services provide a more complete solution. For new private access to <abbr title="Transmission Control Protocol">TCP</abbr> resources such as databases or on-premises endpoints, <abbr title="Virtual Private Cloud">VPC</abbr> Resources replace the PrivateLink endpoint service + <abbr title="Network Load Balancer">NLB</abbr> pattern with a simpler, policy-driven alternative. PrivateLink remains the right choice for accessing AWS services privately (gateway and interface endpoints) and for scenarios where you need ENI-level network integration or the full flexibility of an <abbr title="Network Load Balancer">NLB</abbr>/<abbr title="Gateway Load Balancer">GWLB</abbr> in front of your workload.</p>
@@ -3709,6 +3715,67 @@
 <h4 id="use-endpoint-policies-for-defense-in-depth">Use endpoint policies for defense in depth<a class="headerlink" href="#use-endpoint-policies-for-defense-in-depth" title="Permanent link">&para;</a></h4>
 <p>Interface and gateway endpoints for AWS services that support endpoint policies accept a resource-based policy that restricts which principals, resources, or actions are accessible through the endpoint. Use them to scope access even when <abbr title="Identity and Access Management">IAM</abbr> policies on the caller's side would in principle be sufficient. A common pattern is restricting an <abbr title="Simple Storage Service">S3</abbr> gateway endpoint to buckets in your own organization, which blocks accidental or malicious data transfers to third-party buckets.</p>
 <p>Two limits shape the design. Not every AWS service supports endpoint policies, and for a service that doesn't, the endpoint allows full access. An endpoint for an endpoint service other than an AWS service, such as one you publish behind a Network Load Balancer or a third-party SaaS offering, also allows full access, so a consumer can't attach an endpoint policy to restrict it. For those endpoints, control access with security groups on the endpoint network interfaces, the provider's allowed-principals list and connection acceptance, and authorization in the application itself. See <a href="https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-access.html">Control access to <abbr title="Virtual Private Cloud">VPC</abbr> endpoints using endpoint policies</a> for the supported cases.</p>
+<h4 id="prefer-same-region-access-and-use-cross-region-access-as-a-deliberate-exception">Prefer same-Region access and use cross-Region access as a deliberate exception<a class="headerlink" href="#prefer-same-region-access-and-use-cross-region-access-as-a-deliberate-exception" title="Permanent link">&para;</a></h4>
+<p>PrivateLink can reach an endpoint service in another Region without inter-Region peering, Transit Gateway, or Cloud WAN: the provider hosts the service in one Region and lists the Regions in which it is available, and the consumer picks the service Region when it creates the interface endpoint. Use that for the few services that consumers in other Regions must reach privately. Prefer same-Region access wherever it is possible, because the AWS documentation says it gives lower latency and lower cost than cross-Region access. A provider that can deploy a service in each Region where its consumers live should do that, and treat cross-Region access as the exception.</p>
+<p>Check these categories before you design around it, because supported Regions, Availability Zones, and settings change. The <a href="https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-share-your-services.html#endpoint-service-cross-region">documentation</a> lists the current values.</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Opt-in Regions</strong></td>
+<td>Both the provider (for a supported Region) and the consumer (for the service Region) must have opted in to an opt-in Region first</td>
+</tr>
+<tr>
+<td><strong>Availability Zones</strong></td>
+<td>Some Availability Zones don't support cross-Region access, and the provider and consumer don't have to use the same zones. Provider zones are chosen on the Network Load Balancer, so verify them before you publish</td>
+</tr>
+<tr>
+<td><strong>Load balancer and protocol settings</strong></td>
+<td>A custom <abbr title="Transmission Control Protocol">TCP</abbr> idle timeout on the Network Load Balancer, or <abbr title="User Datagram Protocol">UDP</abbr> fragmentation, makes cross-Region access unavailable</td>
+</tr>
+<tr>
+<td><strong>Host Region</strong></td>
+<td>The host Region can't be removed from the supported Regions, and removing another Region stops new endpoints but not existing ones</td>
+</tr>
+</tbody>
+</table>
+<p>PrivateLink manages failover between Availability Zones, not between Regions. For Regional redundancy, deploy the endpoint service in several Regions, enable cross-Region access on each, and fail over in <abbr title="Domain Name System">DNS</abbr>, for example with Amazon Route 53 health checks and failover or latency records. A consumer that points at one service Region has no failover when that Region is impaired.</p>
+<p>By default, <abbr title="Identity and Access Management">IAM</abbr> entities can neither make an endpoint service available in several Regions nor access one across Regions. Grant the <code>vpce:AllowMultiRegion</code> permission-only action only to the roles that publish or consume cross-Region services, and check that no service control policy denies it, because both must allow it. Use the <code>ec2:VpceSupportedRegion</code> and <code>ec2:VpceServiceRegion</code> condition keys in a service control policy or permission boundary to cap which Regions a provider can list and which service Regions a consumer can choose, so that cross-Region reach stays an approved exception.</p>
+<p>Interface endpoints can also reach <a href="https://docs.aws.amazon.com/vpc/latest/privatelink/aws-services-cross-region-privatelink-support.html">supported AWS services</a> in another Region, with the same permissions and considerations.</p>
+<p>Choose among the cross-Region options by what the reader already operates:</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Choose it when</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Native PrivateLink cross-Region access</strong></td>
+<td>One or a few <abbr title="Transmission Control Protocol">TCP</abbr> services must be reachable privately from another Region, you don't operate a routed backbone between those Regions, or CIDRs overlap</td>
+<td>Inter-Region data transfer on every GB, a provider charge for each remote Region, and failover between Regions is yours to build</td>
+</tr>
+<tr>
+<td><strong>PrivateLink in the provider Region over inter-Region networking</strong></td>
+<td>You already run <a href="#policy-driven-network-management-with-aws-cloud-wan">Cloud WAN</a>, <a href="#regional-hub-and-spoke-with-aws-transit-gateway">Transit Gateway peering</a>, or <a href="#targeted-point-to-point-connectivity-with-vpc-peering"><abbr title="Virtual Private Cloud">VPC</abbr> peering</a> between the Regions and want the endpoint in one place</td>
+<td>Needs non-overlapping CIDRs and routing in place, and widens reach to everything the routes allow</td>
+</tr>
+<tr>
+<td><strong><a href="#application-layer-service-communication-with-amazon-vpc-lattice"><abbr title="Virtual Private Cloud">VPC</abbr> Lattice</a> in each Region</strong></td>
+<td>The workload is HTTP, HTTPS, or gRPC, you want identity-based auth policies, and you can run a service network in every Region that has consumers</td>
+<td>No native cross-Region access, so a call to another Region still uses one of the two options above</td>
+</tr>
+</tbody>
+</table>
+<p>Cross-Region access adds two charges to the standard endpoint hourly and per-GB charges. The interface endpoint owner pays inter-Region data transfer on every GB, whichever direction it flows, and the service provider pays a fixed hourly charge for each remote Region that has at least one active endpoint, however many endpoints there are. When the provider and consumers are in different accounts, which is the common case, each side sees a different part of the bill. See <a href="https://aws.amazon.com/privatelink/pricing/">AWS PrivateLink pricing</a>.</p>
+<p><strong><em>Key insight:</em></strong> <em>Cross-Region PrivateLink spares you a routed backbone, but it costs more and adds latency compared with same-Region access, and failover between Regions is yours to build. Use it as an exception and guard it with <abbr title="Identity and Access Management">IAM</abbr>.</em></p>
 <h3 id="when-to-use-aws-privatelink">When to use AWS PrivateLink<a class="headerlink" href="#when-to-use-aws-privatelink" title="Permanent link">&para;</a></h3>
 <p>AWS PrivateLink is relevant from day one in any AWS environment:</p>
 <ul>
@@ -3953,7 +4020,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 19:55:16 UTC">December 15, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 19:56:34 UTC">December 15, 2026</span>
   </span>
 
     
