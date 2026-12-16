@@ -299,26 +299,67 @@ DNS tunneling encodes data in DNS queries to exfiltrate information through what
 
 #### Restrict S3 access to authorized buckets only
 
-A common exfiltration vector is uploading data to an attacker-controlled S3 bucket using legitimate AWS credentials. VPC endpoint policies on the S3 gateway endpoint can restrict which buckets are accessible from your VPC — limiting access to your organization's buckets only. This is a control that DNS Firewall and Network Firewall cannot provide because the traffic uses a legitimate AWS endpoint.
+A common exfiltration vector is uploading data to an attacker-controlled S3 bucket using legitimate AWS credentials. A [VPC endpoint policy](https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-access.html) on the S3 gateway endpoint restricts which buckets are reachable from your VPC and which principals can use the endpoint. This is a control that DNS Firewall and Network Firewall cannot provide because the traffic uses a legitimate AWS endpoint.
 
 ```json
 {
   "Statement": [
     {
-      "Sid": "RestrictToOrgBuckets",
-      "Effect": "Deny",
+      "Sid": "AllowOrgIdentitiesToOrgBuckets",
+      "Effect": "Allow",
       "Principal": "*",
-      "Action": "s3:*",
+      "Action": "*",
       "Resource": "*",
       "Condition": {
-        "StringNotEquals": {
+        "StringEquals": {
+          "aws:PrincipalOrgID": "o-your-org-id",
           "aws:ResourceOrgID": "o-your-org-id"
         }
       }
+    },
+    {
+      "Sid": "AllowReadOfRequiredAwsOwnedBuckets",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::example-aws-owned-bucket/*"
     }
   ]
 }
 ```
+
+The first statement allows a request only when the calling principal and the bucket both belong to your organization, and everything that no statement allows is denied. The second statement is the explicit allowance for AWS-owned buckets that your workloads read, such as package repositories and agent downloads. Name each bucket instead of widening the first statement.
+
+The example is minimal. The reference [S3 endpoint policy](https://github.com/aws-samples/data-perimeter-policy-examples/tree/main/vpc_endpoint_policies) also allows AWS service principals (`aws:PrincipalIsAWSService`), which some services that operate in your network need, and names more AWS-owned buckets, so start from it for the full version.
+
+Two incorrect designs are common. A policy that constrains only `aws:ResourceOrgID` lets credentials from any account use your endpoint, so an attacker who holds stolen credentials from outside your organization can move data out through your network. A policy that denies every resource outside the organization breaks workloads that depend on AWS-owned buckets, and the failure appears in production as access denied errors from package managers and agents. Requests without credentials, such as anonymous reads of public data, carry no principal organization and fail the first statement, so allow those by bucket as in the second statement.
+
+#### Build a data perimeter from three objectives, not one policy
+
+A data perimeter is a set of preventive guardrails that allow access only when the identity is trusted, the resource is trusted, and the network is expected. An endpoint policy enforces two of those three at your network edge. The table shows what each policy type enforces. The third objective has to be enforced on the resource, so a design that uses only endpoint policies, or only bucket policies, leaves one side open.
+
+| Boundary | Condition key | On your network (VPC endpoint policies) | On your resources (RCPs and resource policies) | On your identities (SCPs) |
+| --- | --- | --- | --- | --- |
+| **Trusted identities** | `aws:PrincipalOrgID` | Only your identities use your endpoints | Only your identities access your resources | Not applicable |
+| **Trusted resources** | `aws:ResourceOrgID` | Only your resources are reachable through your endpoints | Not applicable | Your identities access only your resources |
+| **Expected networks** | `aws:SourceVpce`, `aws:SourceVpc`, `aws:SourceIp` | Not applicable | Your resources are reachable only from your networks | Your identities call AWS only from your networks |
+
+Enforce the third objective on the resource, because no policy on your network can stop a request that never uses your network. A bucket policy that denies requests not arriving through your VPC endpoints protects one bucket; an RCP applies the same condition to every supported resource in the organization, and SCPs apply the network condition to your own principals. Prefer the organization-wide policy types where they are available, and use bucket policies for the exceptions that need their own rules.
+
+Plan the exceptions before you enforce, because each one is a failure mode:
+
+* **AWS service principals and forward access sessions.** Services such as AWS CloudTrail deliver to your bucket as a service principal from AWS-owned networks, and services such as AWS CloudFormation call other services with your credentials from AWS networks. A network deny blocks both unless it exempts them: exempt `aws:PrincipalIsAWSService` in RCPs and endpoint policies, and `aws:ViaAWSService` in RCPs and SCPs. SCPs don't apply to service principals, but they do apply to forward access sessions, because those use your principals' credentials.
+* **On-premises and internet-based users.** Requests from on premises that reach AWS through a public endpoint arrive from your NAT or proxy addresses, not from a VPC. Allow those ranges with `aws:SourceIp`, and list IPv6 prefixes as well as IPv4 prefixes. The VPC-based keys are independent of the address family.
+* **Compute outside your VPC.** AWS Lambda functions and similar services that run in AWS-owned networks fail a VPC-based network condition. Run them in your VPC where the service allows it. For the rest, the [policy examples](https://github.com/aws-samples/data-perimeter-policy-examples) exclude a role from the network deny with a principal tag (`dp:exclude:network`) that the deny checks, which gives those workloads an exception path.
+* **Cross-Region requests.** An endpoint carries only requests to its own Region. A call to a bucket in another Region leaves through the NAT gateway or internet gateway and never meets the endpoint policy. Region restrictions in SCPs cover your own principals. For credentials from outside the organization, block the service endpoints of Regions you don't use with egress filtering, as described in [Combine VPC endpoint policies with DNS Firewall for AWS service traffic](#combine-vpc-endpoint-policies-with-dns-firewall-for-aws-service-traffic).
+
+Extend the pattern to interface endpoints for AWS APIs such as AWS Key Management Service (AWS KMS), AWS Secrets Manager, and AWS Security Token Service (AWS STS). Attach an endpoint policy that names your organization as the only principal source and, where the service supports `aws:ResourceOrgID`, as the only resource owner, so that the endpoint serves your keys and secrets and nothing else. Check each service's support in the [endpoint policy documentation](https://docs.aws.amazon.com/vpc/latest/privatelink/aws-services-privatelink-support.html), because a service without endpoint policy support allows full access through the endpoint. Endpoints for services that you or a third party publish also allow full access, as described in [Use endpoint policies for defense in depth](../connectivity/within-aws.md#use-endpoint-policies-for-defense-in-depth).
+
+Roll out deny policies in stages. First audit with AWS CloudTrail, which records the endpoint that each API call used, and with VPC Flow Logs, which show API traffic that bypasses your endpoints through the NAT gateway. Then enforce in a test account that runs your real workloads, and only then move the policy to production organizational units. Validate the policies with IAM Access Analyzer before you attach them. An untested deny at the organization root is an outage for every account.
+
+The perimeter complements DNS Firewall and Network Firewall and doesn't replace them. It decides who may call which AWS resource from which network, but it has no view of traffic to non-AWS destinations or of API calls that skip your endpoints. DNS Firewall and Network Firewall control where traffic can go. For AWS service traffic, policy-based control costs less than content inspection: gateway endpoints have no charge, interface endpoints process data at a lower per-GB rate than Network Firewall (see [PrivateLink pricing](https://aws.amazon.com/privatelink/pricing/)), and SCPs and RCPs add no charge.
+
+***Key insight:*** *A data perimeter has three sides: trusted identities, trusted resources, and expected networks. Endpoint policies cover two of them at your network edge, and resource-side policies are the only way to cover the third.*
 
 #### Combine VPC endpoint policies with DNS Firewall for AWS service traffic
 
@@ -502,6 +543,7 @@ Egress TLS inspection is **not the right choice** when:
 | **Firewall Manager + DNS Firewall** | Centralized policy definition and automatic deployment | Per-VPC DNS query filtering |
 | **Firewall Manager + Network Firewall** | Centralized rule group management across accounts | Per-VPC or centralized-VPC traffic inspection |
 | **VPC Endpoints + Endpoint Policies** | Private path for AWS service traffic | Authorization scoping (restrict to org buckets, specific KMS keys) |
+| **Endpoint Policies + SCPs and RCPs** | Identity and resource scoping at your network edge | Organization-wide resource-side enforcement of expected networks (data perimeter) |
 | **DNS Firewall + CloudWatch** | Domain filtering and blocking | Alerting on blocked queries, dashboards for egress patterns |
 | **Network Firewall + Amazon ECS / Amazon EKS** | Per-workload egress rules using container associations | Task and pod lifecycle events that keep the source IP set current |
 
@@ -580,6 +622,30 @@ The [Internet Connectivity](../connectivity/internet.md) page covers the archite
     Private connectivity to AWS services without internet gateway, NAT, or public IP requirements.
 
     [:octicons-arrow-right-24: PrivateLink documentation](https://docs.aws.amazon.com/vpc/latest/privatelink/what-is-privatelink.html)
+
+*   :material-file-document: **Building a Data Perimeter on AWS**
+
+    ---
+
+    Whitepaper that defines the identity, resource, and network objectives, the policy types that enforce each, and the exceptions to plan for.
+
+    [:octicons-arrow-right-24: Data perimeter whitepaper](https://docs.aws.amazon.com/whitepapers/latest/building-a-data-perimeter-on-aws/building-a-data-perimeter-on-aws.html)
+
+*   :material-github: **Data perimeter policy examples**
+
+    ---
+
+    Sample SCPs, RCPs, and VPC endpoint policies for each perimeter objective, including the service principal and AWS-owned resource exceptions.
+
+    [:octicons-arrow-right-24: Policy examples repository](https://github.com/aws-samples/data-perimeter-policy-examples)
+
+*   :material-file-document: **VPC endpoint policies**
+
+    ---
+
+    How endpoint policies work, which endpoints support them, and the default full-access policy.
+
+    [:octicons-arrow-right-24: Endpoint policy documentation](https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-access.html)
 
 *   :material-currency-usd: **NAT gateway pricing**
 
