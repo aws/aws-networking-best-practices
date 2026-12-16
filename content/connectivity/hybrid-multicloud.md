@@ -296,6 +296,24 @@ A VPN to a virtual private gateway reaches exactly one VPC. A VPN to a Transit G
 
 This also enables Large tunnels, which carry more throughput per tunnel than standard tunnels, and ECMP across multiple VPN attachments, neither of which is available on virtual private gateway VPN. Accelerated VPN additionally requires a Transit Gateway. See [Site-to-Site VPN quotas](https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html) for current per-tunnel values.
 
+#### Use Site-to-Site VPN as a degraded-capacity backup for Direct Connect, not as resiliency
+
+A single high-capacity Direct Connect connection with Site-to-Site VPN as the only failover is a common design, and it fails in a predictable way: the surviving VPN path carries a fraction of the primary's capacity, and the outage that triggers it is often the loss of the single Direct Connect location. Treat the VPN as a path that keeps the business running at reduced capacity. It isn't Direct Connect-level resiliency. For critical workloads, add Direct Connect connections in a second location first, as described in [Design resiliency across locations and devices](#design-resiliency-across-locations-and-devices), and keep the VPN as a further fallback. Terminate the VPN on a different customer router and internet connection from the Direct Connect path, so that one device or carrier failure doesn't take down both. A VPN backup fits workloads that tolerate reduced capacity.
+
+When you use VPN as the backup, these decisions determine whether it works during a failure:
+
+* **Terminate the backup on Transit Gateway or AWS Cloud WAN with BGP.** Dynamic routing gives automatic failover and ECMP across connections. Static routing gives neither. A virtual private gateway supports neither Large tunnels nor ECMP (see [Terminate VPN on Transit Gateway or AWS Cloud WAN, not virtual private gateways](#terminate-vpn-on-transit-gateway-or-aws-cloud-wan-not-virtual-private-gateways)).
+* **Size the backup against the failure state.** The constraining dimension is per-tunnel throughput, which differs between the standard tunnel and the Large Bandwidth Tunnel (see the [tunnel options](https://docs.aws.amazon.com/vpn/latest/s2svpn/VPNTunnels.html) and the [VPN quotas](https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html)). The AWS documentation lists Direct Connect backup for high-capacity circuits as a design use case for Large tunnels. With ECMP, traffic uses both tunnels of each connection, and you add VPN connections to go beyond that. Size for one tunnel down, because tunnel maintenance takes tunnels down one at a time and the backup may be carrying traffic when it happens. [Size capacity for the failure state](#size-capacity-for-the-failure-state) applies to the backup as well: decide what share of peak traffic the backup must carry and which workloads you shed or throttle when it can't.
+* **Choose Large tunnels when capacity matters.** Set the tunnel bandwidth when you create the connection where you can. In supported Regions you can also change it on an existing connection ([Modify VPN connection options](https://docs.aws.amazon.com/vpn/latest/s2svpn/modify-vpn-connection-options.html)). Elsewhere you recreate the connection, which resets its tunnels.
+* **Know the Large tunnel constraints.** Both tunnels of a connection must use the same bandwidth option. Accelerated VPN isn't supported with Large tunnels. The customer gateway needs a fixed IP address. Large tunnels aren't available on a virtual private gateway or in every Region, so check availability before you design around them.
+* **Advertise the same prefixes over both paths.** The most specific route wins first, and only for the same prefix length does the hub's [route evaluation order](https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html#tgw-route-evaluation-overview) apply. On a transit gateway, routes propagated from a Direct Connect gateway are preferred over routes propagated from a VPN, so the VPN acts as the backup only when both paths advertise the same prefix length. A VPN that advertises a more specific prefix than Direct Connect pulls traffic onto the VPN while Direct Connect is healthy. On AWS Cloud WAN, local preference, AS path length, and MED are [compared before the attachment type](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-route-evaluation.html), so also keep the VPN advertisements less preferred, for example by prepending the AS path on the VPN BGP sessions, and confirm the result in the core network's route table. Apply the same rule to traffic from on premises by setting preference on your routers. Dual-stack designs need the same symmetry for IPv6 prefixes.
+* **Plan for the MTU drop on failover.** If workloads use jumbo frames over Direct Connect, traffic that fails over to VPN must fit a 1500-byte MTU with IPsec overhead, on standard and Large tunnels alike. Clamp TCP MSS on the customer gateway and make sure ICMP for path MTU discovery isn't blocked, or large packets are dropped after failover.
+* **Test failover with real load.** Run the failure with the surviving path carrying production-level traffic and check that BGP converges, that routes return, and that applications meet their recovery requirements. A backup that has never carried real load is an assumption.
+
+VPN as the backup also has a cost dimension. A VPN connection bills per connection-hour, and Large tunnels are priced separately from standard tunnels, so a backup sized to carry a large share of peak traffic costs more while it sits idle (see [Site-to-Site VPN pricing](https://aws.amazon.com/vpn/pricing/)). While it carries traffic, data transfer out of AWS is charged at internet rates instead of [Direct Connect](https://aws.amazon.com/directconnect/pricing/) rates. Compare the total with a second Direct Connect connection, including its port hours and the provider circuit, before you decide.
+
+***Key insight:*** *VPN backup for Direct Connect keeps traffic flowing at reduced capacity. Size it against the failure state, use Large tunnels on a transit gateway or core network when capacity matters, and add a second Direct Connect location for traffic that can't tolerate the reduction.*
+
 #### Match the VPN option to the site profile
 
 Standard Site-to-Site VPN connections fit most sites. Two profiles call for a different option:
@@ -677,6 +695,56 @@ Use this when AWS Interconnect isn't available and the workload can tolerate int
     Hourly charges set by provisioned bandwidth and a distance-based pricing tier, with no per-GB data transfer. Cross-connect fees are included in the managed service, unlike the partner-based alternative.
 
     [:octicons-arrow-right-24: Pricing](https://aws.amazon.com/interconnect/multicloud/pricing/)
+
+</div>
+
+## Connecting AWS partitions
+
+An AWS partition, such as the AWS European Sovereign Cloud (`aws-eusc`), is separate from the commercial `aws` partition in its control plane, IAM, billing, and service endpoints. VPC peering, Transit Gateway peering, AWS PrivateLink, AWS RAM sharing, and Amazon S3 replication don't cross the boundary, so connecting a workload in one partition to another is a hybrid-style design, not a cross-Region one. For the partition model and the per-partition design decisions, see [AWS partitions and the AWS European Sovereign Cloud](../foundation/regions-azs.md#aws-partitions-and-the-aws-european-sovereign-cloud).
+
+### Connect AWS partitions at the network or API layer
+
+Provision AWS Direct Connect inside each partition. A Direct Connect connection or Direct Connect gateway in the commercial partition can't be extended into the sovereign partition, and the sovereign partition has its own Direct Connect points of presence. Terminate Direct Connect in a dedicated networking account in the sovereign partition, and share connectivity to workload VPCs through a Transit Gateway shared with AWS RAM. If your on-premises network already reaches the commercial partition, connect it to the sovereign partition with its own virtual interface or connection, or with Site-to-Site VPN. Don't try to bridge the two partitions through a shared Direct Connect gateway.
+
+When a workload must reach the other partition, bridge only at the network or API layer, and do it deliberately. The documented options are TLS over the internet, Site-to-Site VPN over the internet, and Direct Connect to on-premises routers or to partner points of presence.
+
+| Option | Choose it when | Trade-off |
+| --- | --- | --- |
+| **Application-layer TLS between public endpoints** | API traffic between workloads that can terminate TLS themselves. This is the simplest to operate | Each side exposes a public endpoint, and the application owns encryption. The path normally stays on the AWS backbone, but the sovereign partition can run without it and use its own internet providers, so don't depend on the path for privacy or latency |
+| **Site-to-Site VPN between partitions** | The application can't terminate TLS itself, or you need an encrypted private overlay | AWS doesn't support a VPN between two AWS gateways, so one end is a third-party virtual appliance on Amazon EC2 that you operate. Per-tunnel throughput is a [VPN quota](https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-limits.html), so use ECMP on Transit Gateway to aggregate more. It rides the same public path as the TLS option |
+| **Direct Connect through on-premises or partner points of presence** | Traffic must stay private and predictable | Needs a connection in each partition and a routed path between them, with the connection and provider charges that come with it |
+
+Use separate credentials per partition, because IAM credentials from one partition can't be used in another. Don't design a cross-partition role assumption, and don't treat the sovereign partition as one more Region in an existing Cloud WAN or Transit Gateway design. If you route between partitions over VPN or Direct Connect, allocate both partitions' IPv4 and IPv6 prefixes from one address plan, because each partition runs its own IPAM and neither sees the other's allocations. The [connectivity patterns between the AWS European Sovereign Cloud and the commercial partition](https://builder.aws.com/content/39IQ7P5k9lFISRIcglYzdSbSHJU/connectivity-patterns-between-aws-european-sovereign-cloud-and-aws-commercial-partition) post walks through each option, including a transit VPC with Transit Gateway Connect, with its bandwidth limits and charges.
+
+***Key insight:*** *Partitions share no hubs, hybrid connections, or logging. Provision each in every partition, and join the partitions only at the network or API layer with separate credentials.*
+
+### Documentation
+
+<div class="grid cards" markdown>
+
+*   :material-post: **Architecting a secure landing zone in the AWS European Sovereign Cloud**
+
+    ---
+
+    The partition boundary, what doesn't cross it, and how to terminate Direct Connect inside the sovereign partition.
+
+    [:octicons-arrow-right-24: AWS Security Blog](https://aws.amazon.com/blogs/security/architecting-a-secure-landing-zone-in-the-aws-european-sovereign-cloud)
+
+*   :material-post: **Sovereign failover design using the AWS European Sovereign Cloud**
+
+    ---
+
+    Cross-partition architectures and the three documented ways to connect partitions.
+
+    [:octicons-arrow-right-24: AWS Architecture Blog](https://aws.amazon.com/blogs/architecture/sovereign-failover-design-for-digital-sovereignty-using-the-aws-european-sovereign-cloud)
+
+*   :material-file-document: **Overview of the AWS European Sovereign Cloud**
+
+    ---
+
+    Design approach and service scope of the sovereign partition.
+
+    [:octicons-arrow-right-24: Whitepaper](https://docs.aws.amazon.com/whitepapers/latest/overview-aws-european-sovereign-cloud/design-approach.html)
 
 </div>
 
