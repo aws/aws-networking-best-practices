@@ -4,6 +4,18 @@ on:
   pull_request:
     branches: [main, master]
     types: [opened, synchronize, reopened]
+  # Required by the merge queue. The queue runs the required checks on a
+  # temporary branch that contains the queued pull requests and reports them
+  # through this event. dorny/paths-filter handles merge_group natively by
+  # comparing the merge group's base and head commits.
+  merge_group:
+    types: [checks_requested]
+
+# A new push to a pull request cancels the run that it supersedes. A merge
+# group run has its own head commit, so it is never cancelled.
+concurrency:
+  group: pr-validation-${{ github.event.pull_request.number || github.event.merge_group.head_sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
