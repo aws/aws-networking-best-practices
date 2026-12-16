@@ -562,6 +562,37 @@ Give each resource configuration a custom domain name from a namespace the provi
 * **Keep private DNS narrow.** A managed zone answers for every name under its domain, so a zone for a broad parent domain stops other names under it from resolving. Keep the default of managing zones only for verified domains. For a group configuration with specified domains, include a wildcard for the group domain, or VPC Lattice creates no records for the group.
 * **Treat private DNS changes as a reconnect.** Changes to private DNS settings apply only to resource configurations connected afterward. Configurations that are already connected keep their old behavior until they are reconnected, which interrupts them. An endpoint for a single resource configuration has to be recreated. Before turning private DNS on later, enable the VPC's DNS hostnames and DNS resolution attributes. The update doesn't check them, so names stay unresolvable until both are on.
 
+#### Reach private MCP servers and internal APIs from Amazon Bedrock AgentCore Gateway
+
+Amazon Bedrock AgentCore Gateway reaches private Model Context Protocol (MCP) servers and internal REST APIs through VPC Lattice when you configure a `privateEndpoint` on the gateway target. Traffic stays private through a resource gateway and resource configuration. For a backend in the gateway's account, or in another account that shares its resource configuration through AWS RAM, you don't need VPC peering, AWS Transit Gateway, or a public proxy. Private MCP is a supported pattern. See [VPC egress for Gateway targets](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-vpc-egress.html) and [Connect to private resources in your VPC using VPC Lattice](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/vpc-egress-private-endpoints.html).
+
+Choose the mode by who must own the VPC Lattice resources and where the backend lives:
+
+| Dimension | Managed VPC resources | Self-managed Lattice resources |
+| --- | --- | --- |
+| **What you provide** | VPC, subnets, and optional security groups. AgentCore creates the resource gateway and resource configuration | You create the resource gateway and resource configuration and pass the resource configuration ID to the target |
+| **Cross-account backends** | Not supported. Use VPC peering, Transit Gateway, or AWS Cloud WAN | Supported by sharing the resource configuration through AWS RAM |
+| **Visibility and revocation** | The only resource in your account is a read-only resource gateway that you can't configure | You see which backends are connected, who has access, and you can revoke each backend separately |
+| **Permissions** | Amazon EC2 permissions and the AgentCore service-linked role. No VPC Lattice IAM permissions or SCP changes | VPC Lattice IAM permissions to create resource gateways, resource configurations, and service network associations, which can need SCP changes where your organization restricts VPC Lattice |
+| **Choose it when** | The gateway and the backend are in the same account and you want the simplest setup | The backend is in another account, which is the usual case in a multi-account environment, or you need visibility, per-backend revocation, or shared resource configurations |
+
+Several design decisions apply in both modes:
+
+* **Use a routing domain to consolidate.** A `routingDomain` routes traffic through an intermediate VPC endpoint or internal load balancer while the request keeps the backend's real domain as the TLS server name. Use it to put several backends behind one entry point, such as a private API Gateway through its VPC endpoint, so that you operate fewer resource configurations.
+* **Plan certificate trust.** By default the gateway trusts only certificates from public certificate authorities. For a private certificate authority, register the CA certificate on the target so that the gateway trusts it directly. Front the server with an internal Application Load Balancer that uses a public ACM certificate only when you can't do that. Monitor the expiry of the CA certificates that you register.
+* **Keep identity providers private too.** If the OAuth identity provider runs in your VPC, use the private identity provider support so that token traffic doesn't leave the private path.
+* **Scope security groups to the backend port.** Always pass a dedicated security group for the resource gateway. In managed mode, a target without one gets the VPC's default security group. Allow only the port that the backend listens on, usually TCP 443. The resource gateway is a network entry point into the VPC, so a broad rule extends reach beyond the one backend.
+* **Plan addresses and Availability Zones.** The resource gateway consumes an IP address in each subnet that you specify, so reserve space for it. In self-managed mode, the resource gateway's port range and IP addresses also cap concurrent connections, and each port waits 350 seconds after a connection closes before reuse, so size high-traffic backends for connection churn. In managed mode, subnets must be in Availability Zones that AgentCore Gateway supports, which you identify by Availability Zone ID because names map differently per account. Choose the IPv4 or IPv6 address type for the resource configuration deliberately, and test the backend over the family that you choose.
+* **Set DNS TTLs for rolling deployments.** VPC Lattice routes by IP address, so a backend whose addresses change during a deployment needs DNS TTLs short enough that the change doesn't break connectivity.
+* **Authenticate inbound requests.** A gateway that has private targets requires inbound authorization, with a narrow exception that the documentation describes for gateways that use an interceptor function.
+* **Account for cost.** Both modes pay VPC Lattice data processing per GB. Self-managed mode also pays an hourly charge per VPC resource on a service network, so a routing domain that puts several backends behind one resource configuration reduces that charge. See [Amazon VPC Lattice pricing](https://aws.amazon.com/vpc/lattice/pricing/).
+
+Check the target-type constraints before you design around private targets. The private endpoint applies per domain, so a schema that references several private backends can need extra steps, some target types need an AWS Support request to enable private connectivity, and a private API Gateway isn't a native target type, so you export it as an OpenAPI schema and use a routing domain that points to its VPC endpoint. These constraints change as the service evolves, so confirm them in the [VPC egress documentation](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-vpc-egress.html) before you commit to a design.
+
+Account placement decides how a backend in another account is reached. Managed mode reaches it through hub connectivity such as VPC peering, Transit Gateway, or Cloud WAN, which needs non-overlapping CIDRs and widens reach to the whole VPC. Self-managed mode with AWS RAM reaches it without hub connectivity, which is why it is the default in a multi-account environment. The alternative to avoid is a public MCP endpoint with IP allow-lists, which keeps traffic on the internet path and adds compliance scope. An AWS PrivateLink endpoint service with a Network Load Balancer also works, but adds a load balancer to operate, and [VPC Resources replace that pattern](#how-vpc-lattice-relates-to-aws-privatelink) in most cases. For the service-side view of the same pattern, see [Cross-VPC and cross-account service access](../application-networking/service-to-service.md#cross-vpc-and-cross-account-service-access). More patterns are in the [AWS blog post on private connectivity for AgentCore Gateway targets](https://aws.amazon.com/blogs/networking-and-content-delivery/private-connectivity-patterns-for-amazon-bedrock-agentcore-gateway-targets/).
+
+***Key insight:*** *Configure a `privateEndpoint` on the AgentCore Gateway target to keep MCP and API traffic private. Account placement decides the mode: use self-managed mode with AWS RAM sharing for backends in other accounts, and managed mode for same-account backends.*
+
 #### Plan for IPv6 from the start
 
 Create resource gateways as dual-stack. The address type can't be updated after creation, so adding IPv6 later means recreating the gateway. Dual-stack also avoids the limits of an IPv6-only gateway: it requires IPv6-only subnets and a resource with an IPv6 address, and it can't use `IN_VPC` as its *DNS resolution setting*, which domain-name targets in a Route 53 private hosted zone or on a private DNS server need. A dual-stack gateway reaches either an IPv4 or an IPv6 resource, as long as its subnets have both address ranges. With any address type, domain-name targets that resolve to public IPv6 addresses aren't supported.
@@ -633,6 +664,7 @@ With a single service network association, the consumer reaches all three. The c
 | **VPC Resources + Transit Gateway** | Exposure of specific resources to consumers without requiring TGW attachments on every consumer VPC | Hub-and-spoke routing for VPCs that need full network-level connectivity |
 | **VPC Resources + PrivateLink** | Private access to your TCP resources with IAM auth policies and access logs, no NLB required | Interface and gateway endpoints for AWS services |
 | **VPC Resources + Direct Connect / VPN** | Exposure of on-premises resources to AWS consumers through a provider VPC, without extending hybrid connectivity to each consumer VPC | Hybrid connectivity terminating in the provider VPC |
+| **VPC Resources + Amazon Bedrock AgentCore Gateway** | Private access from agent gateway targets to MCP servers and internal APIs, with the resource gateway as the only entry point into the VPC | The agent runtime, tool authorization, and the OAuth identity provider |
 
 ### Documentation
 
@@ -685,6 +717,14 @@ With a single service network association, the consumer reaches all three. The c
     How tunnel endpoints work for CIDR-range configurations, including GENEVE encapsulation requirements, DNS resolution through the tunnel, and Availability Zone placement.
 
     [:octicons-arrow-right-24: Documentation](https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-access-cidr-ranges.html)
+
+*   :material-file-document: **AgentCore Gateway VPC egress**
+
+    ---
+
+    How Gateway targets reach private MCP servers and internal APIs through VPC Lattice, including managed and self-managed modes, routing domains, and private certificate authorities.
+
+    [:octicons-arrow-right-24: VPC egress for Gateway targets](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-vpc-egress.html)
 
 </div>
 
@@ -925,6 +965,7 @@ VPC Lattice addresses many of the same use cases as PrivateLink endpoint service
 | Multi-target support | Single NLB/GWLB backend | Multiple target groups (EC2, ECS, EKS, Lambda, ALB) | Single resource or group (IP, DNS, ARN) per configuration |
 | CIDR overlap | Allowed | Allowed | Allowed (NATed through resource gateway) |
 | Cross-account model | Endpoint per consumer VPC | Service network shared via RAM | Service network or resource configuration shared via RAM |
+| Cross-Region | Native cross-Region interface endpoints, to endpoint services in the Regions the provider lists and to supported AWS services | No native cross-Region access; the service network is Regional | No native cross-Region access; resource configurations are Regional |
 
 For new HTTP/HTTPS/gRPC service-to-service communication, VPC Lattice services provide a more complete solution. For new private access to TCP resources such as databases or on-premises endpoints, VPC Resources replace the PrivateLink endpoint service + NLB pattern with a simpler, policy-driven alternative. PrivateLink remains the right choice for accessing AWS services privately (gateway and interface endpoints) and for scenarios where you need ENI-level network integration or the full flexibility of an NLB/GWLB in front of your workload.
 
@@ -965,6 +1006,37 @@ Create endpoint ENIs in at least two Availability Zones for high availability. A
 Interface and gateway endpoints for AWS services that support endpoint policies accept a resource-based policy that restricts which principals, resources, or actions are accessible through the endpoint. Use them to scope access even when IAM policies on the caller's side would in principle be sufficient. A common pattern is restricting an S3 gateway endpoint to buckets in your own organization, which blocks accidental or malicious data transfers to third-party buckets.
 
 Two limits shape the design. Not every AWS service supports endpoint policies, and for a service that doesn't, the endpoint allows full access. An endpoint for an endpoint service other than an AWS service, such as one you publish behind a Network Load Balancer or a third-party SaaS offering, also allows full access, so a consumer can't attach an endpoint policy to restrict it. For those endpoints, control access with security groups on the endpoint network interfaces, the provider's allowed-principals list and connection acceptance, and authorization in the application itself. See [Control access to VPC endpoints using endpoint policies](https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-access.html) for the supported cases.
+
+#### Prefer same-Region access and use cross-Region access as a deliberate exception
+
+PrivateLink can reach an endpoint service in another Region without inter-Region peering, Transit Gateway, or Cloud WAN: the provider hosts the service in one Region and lists the Regions in which it is available, and the consumer picks the service Region when it creates the interface endpoint. Use that for the few services that consumers in other Regions must reach privately. Prefer same-Region access wherever it is possible, because the AWS documentation says it gives lower latency and lower cost than cross-Region access. A provider that can deploy a service in each Region where its consumers live should do that, and treat cross-Region access as the exception.
+
+Check these categories before you design around it, because supported Regions, Availability Zones, and settings change. The [documentation](https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-share-your-services.html#endpoint-service-cross-region) lists the current values.
+
+| Check | Why it matters |
+| --- | --- |
+| **Opt-in Regions** | Both the provider (for a supported Region) and the consumer (for the service Region) must have opted in to an opt-in Region first |
+| **Availability Zones** | Some Availability Zones don't support cross-Region access, and the provider and consumer don't have to use the same zones. Provider zones are chosen on the Network Load Balancer, so verify them before you publish |
+| **Load balancer and protocol settings** | A custom TCP idle timeout on the Network Load Balancer, or UDP fragmentation, makes cross-Region access unavailable |
+| **Host Region** | The host Region can't be removed from the supported Regions, and removing another Region stops new endpoints but not existing ones |
+
+PrivateLink manages failover between Availability Zones, not between Regions. For Regional redundancy, deploy the endpoint service in several Regions, enable cross-Region access on each, and fail over in DNS, for example with Amazon Route 53 health checks and failover or latency records. A consumer that points at one service Region has no failover when that Region is impaired.
+
+By default, IAM entities can neither make an endpoint service available in several Regions nor access one across Regions. Grant the `vpce:AllowMultiRegion` permission-only action only to the roles that publish or consume cross-Region services, and check that no service control policy denies it, because both must allow it. Use the `ec2:VpceSupportedRegion` and `ec2:VpceServiceRegion` condition keys in a service control policy or permission boundary to cap which Regions a provider can list and which service Regions a consumer can choose, so that cross-Region reach stays an approved exception.
+
+Interface endpoints can also reach [supported AWS services](https://docs.aws.amazon.com/vpc/latest/privatelink/aws-services-cross-region-privatelink-support.html) in another Region, with the same permissions and considerations.
+
+Choose among the cross-Region options by what the reader already operates:
+
+| Option | Choose it when | Trade-off |
+| --- | --- | --- |
+| **Native PrivateLink cross-Region access** | One or a few TCP services must be reachable privately from another Region, you don't operate a routed backbone between those Regions, or CIDRs overlap | Inter-Region data transfer on every GB, a provider charge for each remote Region, and failover between Regions is yours to build |
+| **PrivateLink in the provider Region over inter-Region networking** | You already run [Cloud WAN](#policy-driven-network-management-with-aws-cloud-wan), [Transit Gateway peering](#regional-hub-and-spoke-with-aws-transit-gateway), or [VPC peering](#targeted-point-to-point-connectivity-with-vpc-peering) between the Regions and want the endpoint in one place | Needs non-overlapping CIDRs and routing in place, and widens reach to everything the routes allow |
+| **[VPC Lattice](#application-layer-service-communication-with-amazon-vpc-lattice) in each Region** | The workload is HTTP, HTTPS, or gRPC, you want identity-based auth policies, and you can run a service network in every Region that has consumers | No native cross-Region access, so a call to another Region still uses one of the two options above |
+
+Cross-Region access adds two charges to the standard endpoint hourly and per-GB charges. The interface endpoint owner pays inter-Region data transfer on every GB, whichever direction it flows, and the service provider pays a fixed hourly charge for each remote Region that has at least one active endpoint, however many endpoints there are. When the provider and consumers are in different accounts, which is the common case, each side sees a different part of the bill. See [AWS PrivateLink pricing](https://aws.amazon.com/privatelink/pricing/).
+
+***Key insight:*** *Cross-Region PrivateLink spares you a routed backbone, but it costs more and adds latency compared with same-Region access, and failover between Regions is yours to build. Use it as an exception and guard it with IAM.*
 
 ### When to use AWS PrivateLink
 
