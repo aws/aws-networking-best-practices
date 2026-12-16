@@ -156,6 +156,8 @@ AWS Network Firewall provides managed stateful and stateless inspection between 
 
 The typical deployment for inbound inspection places firewall endpoints between the internet gateway and the public subnets hosting your load balancers. The IGW edge route table directs incoming traffic to the firewall endpoint in the same Availability Zone, and the firewall endpoint's subnet route table forwards inspected traffic to the workload subnets. For the full architectural context on where Network Firewall fits in your ingress and egress paths (centralized vs. per-VPC placement, cost trade-offs, and integration with Transit Gateway or AWS Cloud WAN), see [Internet Connectivity](../connectivity/internet.md).
 
+For egress, Network Firewall domain filtering becomes a default-deny control only with the right default action: the firewall engine's drop default in a Next Generation policy, or a strict-order policy with an established-only default drop action in a Classic policy. See [Make egress default-deny with a domain allow-list](outbound.md#make-egress-default-deny-with-a-domain-allow-list).
+
 #### Choose between centralized and per-VPC inspection deliberately
 
 Two deployment models exist, and the right choice depends on your traffic patterns and operational model:
@@ -172,6 +174,21 @@ Two deployment models exist, and the right choice depends on your traffic patter
 For decentralized per-VPC inspection, use [AWS Firewall Manager](https://docs.aws.amazon.com/waf/latest/developerguide/fms-chapter.html) to define and apply Network Firewall policies centrally across workload VPCs and accounts. This keeps enforcement distributed while preventing policy drift and automatically extends the organization's inspection baseline to new VPCs that come into policy scope. For centralized inspection, Firewall Manager is optional: the networking or security team can manage the firewall and its policy directly, or use Firewall Manager for governance and lifecycle management. Firewall Manager centralizes management in both models; it doesn't determine where inspection occurs.
 
 For most multi-account environments with many workload VPCs, per-VPC inspection managed through Firewall Manager remains the default: it avoids data processing charges on every flow and keeps the blast radius per-workload. Choose centralized inspection when few VPCs carry high cross-VPC traffic, or when Transit Gateway or Cloud WAN is already in the path.
+
+#### Inspect flows that cross trust boundaries, not every flow
+
+Define trust boundaries first, then send only the flows that cross them through inspection. A blanket "inspect everything" design that hairpins all inter-VPC and service-to-service traffic through a central inspection VPC adds cost and latency and widens the blast radius of a firewall misconfiguration. It adds little security for flows that never leave a trust zone: security groups and identity-based policies already decide which workloads can talk to each other, and those flows rarely need intrusion prevention or domain filtering.
+
+* **Inspection candidates.** Flows between segments of different trust levels, between on-premises networks and AWS, and between AWS and other clouds. Express the boundaries with [Cloud WAN segments](segmentation.md#cloud-wan-segments-policy-driven-network-segmentation) or separate Transit Gateway route tables, and send only inter-segment traffic to inspection through [service insertion](segmentation.md#service-insertion-for-inter-segment-inspection) or Transit Gateway routing.
+* **Flows to keep off the inspection path.** Traffic inside one segment. Control it with security groups and, for service-to-service traffic, with [VPC Lattice auth policies](segmentation.md#identity-based-segmentation-with-vpc-lattice), which enforce identity-based access independent of network position.
+* **Deep inspection.** Reserve deep packet inspection and intrusion prevention for the flows that need them, such as untrusted or regulated traffic, so that the per-GB processing charge applies only there.
+* **Firewall choice.** When you inspect centrally, use Network Firewall on a Transit Gateway [network function attachment](../connectivity/within-aws.md#attach-inspection-using-a-network-function-attachment) by default, and choose third-party appliances behind Gateway Load Balancer only when a validated requirement exists that Network Firewall can't meet, not on preference alone. Per-VPC inspection through Firewall Manager remains the default for environments with many independent VPCs, as described in [Choose between centralized and per-VPC inspection deliberately](#choose-between-centralized-and-per-vpc-inspection-deliberately).
+
+Model the cost of each inspected path before you route it, because the hub charges on every pass. A flow between two VPCs is processed by the hub once when it enters from the source VPC and again when it returns from the firewall, whether the firewall sits in an inspection VPC behind Transit Gateway or Cloud WAN or on a Transit Gateway network function attachment, and the firewall then charges per GB processed on top ([Transit Gateway pricing](https://aws.amazon.com/transit-gateway/pricing/), [Cloud WAN pricing](https://aws.amazon.com/cloud-wan/pricing/)). Compare that sum with per-VPC inspection for high-volume paths: per-VPC inspection avoids the second hub charge but multiplies endpoint hours and policy surface, which Firewall Manager keeps consistent.
+
+Inspect everything centrally only when a compliance mandate requires it: it is simpler to reason about, and it is the most expensive option with the largest blast radius.
+
+***Key insight:*** *Inspect the flows that cross a trust boundary and let identity and security groups control the flows that don't. Every flow you send through central inspection pays the hub twice and the firewall once.*
 
 #### Write firewall rules against resource context on Transit Gateway network function attachments
 
@@ -208,6 +225,29 @@ The VPC routing integration is identical: GWLB endpoints sit in dedicated subnet
 GWLB charges per hour per endpoint plus per-GB data processing. On top of that, you pay for the EC2 instances (or marketplace AMIs) running the firewall appliances, their licensing, and the operational cost of managing a fleet. For organizations already committed to a vendor and running those appliances on-premises, GWLB extends that investment into AWS. For organizations without an existing vendor commitment, Network Firewall is almost always more cost-effective and operationally simpler.
 
 ***Key insight:*** *GWLB is not a competitor to Network Firewall — it's a deployment mechanism for third-party appliances. Choose based on whether you need AWS-managed inspection (Network Firewall) or vendor-specific inspection (GWLB + appliances). Many organizations use both: Network Firewall for standard VPC inspection and GWLB for specialized workloads that require vendor-specific capabilities.*
+
+#### Move from a firewall appliance fleet to Network Firewall, or stay
+
+Decide on the capabilities the current policy needs, not on the product. A team that already runs a third-party firewall fleet behind Gateway Load Balancer (GWLB) has three common failure points: assuming that the policy converts one-to-one, moving every VPC at once, and losing inspection coverage without noticing. This guidance is vendor-neutral.
+
+| Decision factor | Stay on GWLB with the appliances | Move to Network Firewall |
+| --- | --- | --- |
+| **Required capabilities** | The policy relies on a capability that Network Firewall doesn't provide, such as application identification, URL categories, a specific threat feed, or a decryption model | Every capability the policy relies on has an equivalent in Network Firewall, including its [Next Generation policy](https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-policy-versions.html) |
+| **Management** | Policy is managed in the vendor's central console across on-premises and AWS, and that consistency is a requirement | Policy is managed per firewall with AWS tooling and [Firewall Manager](#use-firewall-manager-as-the-single-pane-for-cross-account-perimeter-policy) |
+| **Operating model** | Your team has the vendor skills and runs the fleet well | You want AWS to run the data plane, with no instance patching, scaling, or appliance licensing |
+| **Cost** | Appliance licensing, instances, and GWLB endpoint hours and per-GB processing, plus the team that runs the fleet | Network Firewall endpoint hours and per-GB processing, with no licensing or instances |
+
+Work through the decision in this order:
+
+1. **List the required capabilities.** Take them from what the current policy uses, such as application identification, URL categories, threat feeds, decryption, and central management, and check each against Network Firewall and its Next Generation policy. A required capability that has no equivalent is the reason to stay on GWLB. A capability that nobody uses isn't a reason to stay.
+2. **Treat policy translation as design work, not a conversion.** Vendor rule bases are built around constructs such as zones, application identifiers, and user identity that have no one-to-one mapping to Network Firewall rules. Use the hit counts and traffic logs from the current fleet to find the rules that carry traffic, retire the rest instead of porting them, and rebuild the allow-list around domains and Suricata-compatible rules. For egress policies, [Outbound Controls](outbound.md) covers domain filtering and default-deny design. Rule order and default actions behave differently in Network Firewall, so test them as new rules.
+3. **Compare the operating model and the cost.** Model appliance licensing, instance and GWLB endpoint costs, and fleet operations against Network Firewall endpoint hours and per-GB processing for the paths you would inspect. See [Cost implications](#cost-implications). Count only the traffic that needs inspection, which means the flows that cross a trust boundary between segments, on-premises networks, or other clouds, because inspecting flows inside one trust zone adds cost in both designs without adding protection.
+4. **Migrate in stages.** Pilot Network Firewall on one low-risk VPC in [monitor mode](https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-policy-v2-policy-mode.html), and compare its alerts with what the appliances blocked for that VPC before the move. Monitor mode blocks nothing, so the pilot VPC has no blocking while it runs: pick a VPC whose traffic you accept as monitor-only, keep the pilot short, and expect some differences because monitor logs approximate enforce mode without matching it flow for flow. Switch the pilot to enforce mode once the alerts match. Then move one VPC or segment at a time by changing its route tables, and keep rollback as a route table change back to the GWLB endpoint. Schedule each move in a change window, because [moving traffic to a different firewall path](../connectivity/within-aws.md#attach-inspection-using-a-network-function-attachment) can interrupt in-flight connections. Keep the appliances and their licenses until the last segment has run on Network Firewall long enough to cover your traffic cycles.
+5. **Keep logging and security monitoring working.** Network Firewall logs have their own format and destinations, so map the fields your SIEM parsers and alerts use before the first move, and send both log streams to the SIEM during the transition. A migration that silently breaks log ingestion also breaks the detections that depend on it.
+
+Confirm that the new design inspects both address families as the fleet did. A fleet that inspects IPv6 and a firewall that doesn't, or the reverse, leaves one family without inspection after the move.
+
+***Key insight:*** *Move to Network Firewall when every capability your policy actually uses has an equivalent, and stay on GWLB when one doesn't. Either way, translate the policy, migrate one segment at a time, and keep rollback as a route table change.*
 
 ### AWS Firewall Manager
 
@@ -325,6 +365,8 @@ Perimeter controls vary significantly in cost, and understanding the cost model 
 | **AWS Network Firewall** | Per-endpoint-hour + per-GB processed ([pricing](https://aws.amazon.com/network-firewall/pricing/)) | Moderate-high per VPC | Use stateless rules for high-volume simple filtering; minimize endpoints by using multi-AZ efficiently |
 | **Gateway Load Balancer** | Per-endpoint-hour + per-GB processed + appliance costs ([pricing](https://aws.amazon.com/elasticloadbalancing/pricing/)) | High per deployment | Right-size appliance fleet; use auto-scaling groups for the target appliances |
 | **AWS Firewall Manager** | Per-policy per-Region ([pricing](https://aws.amazon.com/firewall-manager/pricing/)) | Scales with policy count and Regions | Consolidate policies where possible; evaluate whether manual management is cheaper for small orgs |
+
+The processing cost of an inspected path is the sum of the hub charges and the firewall charge, so scope inspection to the flows that cross a trust boundary. See [Inspect flows that cross trust boundaries, not every flow](#inspect-flows-that-cross-trust-boundaries-not-every-flow).
 
 ***Key insight:*** *Security groups and NACLs are free. AWS WAF is cheap relative to the protection it provides. Network Firewall and GWLB are the expensive layers — deploy them where the inspection value justifies the per-GB processing cost, not as a blanket "inspect everything" approach. Use AWS WAF for L7 and security groups for L3/L4 as your cost-effective baseline, and add Network Firewall or GWLB only where deeper inspection is required.*
 

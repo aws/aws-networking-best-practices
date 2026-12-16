@@ -41,6 +41,24 @@ The [99.999% daily uptime SLA](https://aws.amazon.com/vpc/features/vpc-multipath
 
 ***Key insight:*** *Multipath Resilience protects the backbone between Regions only, so scope it to the cross-Region paths whose packet loss the application can't absorb.*
 
+### AWS partitions and the AWS European Sovereign Cloud
+
+An AWS partition is a hard boundary above the Region. Every Region belongs to exactly one partition, and each partition has its own AWS Organizations, IAM, console, and service endpoints. Commercial Regions are in the `aws` partition, and the AWS European Sovereign Cloud is its own partition (`aws-eusc`), not another Region, with its own billing. Treating it as one more Region fails late, usually when the first cross-partition peering or role assumption is attempted, because cross-Region features such as VPC peering, Transit Gateway peering, AWS PrivateLink, AWS RAM sharing, and Amazon S3 replication work only between Regions in the same partition. IAM credentials from one partition can't call resources in another.
+
+Design the network per partition:
+
+| Decision | Recommendation | What breaks otherwise |
+| --- | --- | --- |
+| **Network ownership** | Build a separate networking account, VPC and IPAM layout, and Transit Gateway or Cloud WAN core network inside the sovereign partition | A hub in the commercial partition can't peer with or share resources into the sovereign partition |
+| **Hybrid connectivity** | Provision Direct Connect inside the partition, in its networking account (see [Connecting AWS partitions](../connectivity/hybrid-multicloud.md#connect-aws-partitions-at-the-network-or-api-layer)) | A connection or Direct Connect gateway in the commercial partition can't be extended into the sovereign partition |
+| **Logging and monitoring** | Centralize VPC Flow Logs, Transit Gateway Flow Logs, DNS query logs, and alarms in a logging account inside the partition | A commercial-partition collector breaks the boundary the partition exists to enforce, and its cross-partition access doesn't work with partition-scoped IAM |
+| **Service availability** | Confirm each networking service in the design against the partition's service list before you commit | Not every service or feature is available in every partition, so a design that assumes parity fails at deployment |
+| **DNS** | Host Route 53 zones and Resolver endpoints inside the partition. For names that must resolve across partitions, use subdomain delegation or Resolver forwarding rules over the Direct Connect or VPN link | Hosted zones in one partition aren't visible from the other, so names stop resolving at the boundary |
+
+Region selection criteria such as compliance and data residency constrain which Region you choose. A sovereignty requirement also constrains how you structure accounts, hubs, and logs, so make the partition decision before the network design, not after it. The same partition boundary applies to the AWS China and AWS GovCloud (US) partitions.
+
+***Key insight:*** *A partition is not a Region. Plan one network, one logging account, and one set of Direct Connect connections per partition, and bridge partitions deliberately at the network or API layer.*
+
 ## Availability Zones
 
 An Availability Zone is one or more discrete data centers within a Region, each with redundant power, networking, and connectivity. Availability Zones within a Region are connected by low-latency, high-throughput private fiber (typically sub-2ms round-trip), but are physically separated enough that a localized failure (power grid, flood, fire) affects only one Availability Zone.
@@ -105,6 +123,21 @@ Cross-AZ data transfer within a Region is charged per-GB in each direction (doub
 * A service making 10,000 requests/second with 1 KB payloads across Availability Zones generates ~1.7 TB/month of cross-AZ traffic — costs compound significantly at scale for that single service pair.
 * A chatty microservices architecture with dozens of service-to-service calls can easily generate hundreds of TB/month in cross-AZ traffic.
 
+#### Measure cross-AZ traffic before you redesign connectivity
+
+Measure where the cross-AZ volume comes from before you replace one connectivity service with another or add endpoints to cut cost. When most of the volume comes from a few chatty tiers that talk across Availability Zones, a new connectivity service moves the charge to another line item, such as Transit Gateway data processing, and the cross-AZ traffic stays. Large cross-AZ volume over VPC peering is usually a placement problem, not a connectivity problem. Moving brokers or services behind AWS PrivateLink changes the transfer path, not the zonal pattern, so it doesn't replace affinity.
+
+Work in this order:
+
+1. **Find the cost.** Filter on the `DataTransfer-Regional-Bytes` usage type in Cost Explorer to see cross-AZ volume per account, and in the AWS Cost and Usage Report with resource IDs to see it per resource. See [What are AWS Cost and Usage Reports?](https://docs.aws.amazon.com/cur/latest/userguide/what-is-cur.html).
+2. **Find the flows.** Add the `az-id` and `next-hop-az-id` fields to VPC Flow Logs (see [Use custom log format for richer metadata](../observability/internal-traffic.md#use-custom-log-format-for-richer-metadata)) and use Amazon Athena to rank the flows where the two differ by bytes. Use the [Amazon ECS and Amazon EKS fields](../observability/internal-traffic.md#add-amazon-ecs-and-amazon-eks-fields-in-vpcs-that-run-containers) to name the service or pod behind each address.
+3. **Fix placement first.** Apply the affinity techniques in the next practice to the top pairs. Treat the cross-AZ traffic that remains as a deliberate resilience trade-off.
+4. **Then choose connectivity.** Decide whether VPC peering, Transit Gateway, or AWS Cloud WAN is needed only after the measurement.
+
+Base cost expectations on a measured baseline, not on a rate, because the per-GB rate says nothing about which flows generate the volume.
+
+***Key insight:*** *Measure where cross-AZ volume comes from before you change connectivity, because a new connectivity service moves the charge and leaves the traffic.*
+
 #### Minimize cross-AZ traffic without sacrificing availability
 
 The goal is not to eliminate cross-AZ traffic (that would mean single-AZ deployment, which is unacceptable for production). The goal is to keep *unnecessary* cross-AZ traffic out of the data path:
@@ -114,6 +147,7 @@ The goal is not to eliminate cross-AZ traffic (that would mean single-AZ deploym
 * **Disable cross-zone load balancing on NLB** when client distribution is roughly uniform across Availability Zones. This keeps traffic zonal by default. ALB has cross-zone on by default and that's usually correct for ALB (because ALB's value is L7 routing, not zonal affinity).
 * **Place caches (ElastiCache, DAX) in every Availability Zone** where application instances run. A cache miss that crosses Availability Zones defeats the purpose of caching.
 * **Use VPC Flow Logs with Availability Zone metadata** to identify the largest cross-AZ traffic flows and target them for optimization.
+* **Enable follower fetching for Apache Kafka consumers.** Kafka consumers read from the partition leader by default, which is usually in another Availability Zone, and at high volume that is one of the largest cross-AZ flows in a design. On Kafka 2.4 or later, set `replica.selector.class` to `org.apache.kafka.common.replica.RackAwareReplicaSelector` on the brokers and `client.rack` to each consumer's Availability Zone ID, so each consumer reads from a replica in its own zone. The brokers need `broker.rack` set to their own zone ID: Amazon MSK sets it for you, self-managed Kafka doesn't. Use Availability Zone IDs (for example `use1-az1`), not names, because names map to different zones in different accounts. On self-managed Kafka, replication between brokers still crosses zones and is billed; Amazon MSK doesn't charge for replication traffic. See [Reduce network traffic costs of your Amazon MSK consumers with rack awareness](https://aws.amazon.com/blogs/big-data/reduce-network-traffic-costs-of-your-amazon-msk-consumers-with-rack-awareness).
 
 ***Key insight:*** *Cross-AZ cost optimization is a traffic engineering problem, not a deployment problem. You still deploy in multiple Availability Zones for availability — you just route traffic to prefer same-AZ paths when possible.*
 
