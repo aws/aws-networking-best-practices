@@ -110,6 +110,33 @@ On a NAT/Proxy firewall, the proxy resolves each destination instead of the clie
 | **Domain-based at DNS (DNS Firewall)** | Low cost, prevents connection before it starts, covers all protocols | Bypassed by hardcoded IPs, DNS-over-HTTPS, or IP-literal URLs |
 | **Domain-based in the data path (Network Firewall, routed or NAT/Proxy)** | Catches connections regardless of how the IP was resolved; with resolved IP validation, covers non-TLS protocols and resists SNI spoofing | Adds inspection cost; URL paths need [TLS inspection](#decrypt-only-the-flows-that-need-content-inspection); NAT/Proxy needs client proxy settings; resolved IP validation needs a dedicated DNS Firewall rule group and zone-aligned routing (see [Roll out resolved IP validation in alert mode](#roll-out-resolved-ip-validation-in-alert-mode)) |
 
+#### Make egress default-deny with a domain allow-list
+
+Make egress default-deny and allow only the domains that workloads need. A list of known-good domains is achievable and changes slowly. A list of every bad destination is not, and a block list leaves exfiltration to arbitrary new hosts open. Network Firewall domain filtering supplies the enforcement point, but it becomes a default-deny control only when the policy is built the following way. The steps describe a Next Generation policy first, because AWS recommends it for new firewalls, and then the Classic strict-order equivalent for existing firewalls.
+
+1. **Choose the policy type and the default action.**
+   * **Next Generation policy:** the firewall engine is drop by default, so traffic that no allow rule matches is dropped and the [firewall default action](https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-policy-v2-default-action.html) stays at Drop. Write allow rules for the domains and let the default action handle the rest.
+   * **Classic policy:** use strict rule order, with Drop established plus Alert established as the default for domain-list allow-lists, which the [documentation](https://docs.aws.amazon.com/network-firewall/latest/developerguide/suricata-rule-evaluation-order.html) recommends for strict-order domain list rule groups. Pair each drop action with the matching alert action, because the console doesn't allow mixing the established variants with the Application variants, and without the alert action default drops aren't logged. Use the Application drop established (server-directed only) variant instead when workloads use server-first protocols such as SSH, SMTP, or FTP banners, or when application-layer rules match data that spans several packets, because it holds the decision until the TLS SNI or HTTP Host header arrives.
+   * **Don't use Drop all.** It drops the TCP handshake before the SNI arrives, so no domain allow rule ever matches and allowed domains time out.
+   * **Plan for UDP and ICMP traffic.** Every established-only default drops UDP and ICMP regardless of direction, because there is no established state for the domain rules to wait on. NTP, DNS to resolvers other than Route 53 Resolver, and QUIC need explicit pass rules or a deliberate block. This is the first thing that breaks after go-live.
+2. **Allow the required domains on both `tls.sni` and `http.host`, and build the first list from observed traffic.** [Traffic analysis mode](https://docs.aws.amazon.com/network-firewall/latest/developerguide/reporting.html) reports HTTP and HTTPS domains only. Collection starts when you enable it, the documentation suggests waiting 30 days for a full report, and you can generate one report per traffic type per 30 days, so put that cadence in the rollout plan. Take non-HTTP egress such as SSH, SFTP, and SMTP from VPC Flow Logs, and the DNS side from [Build the allow list with an Automated Allowlist rule](#build-the-allow-list-with-an-automated-allowlist-rule). Review the observed domains against what each team says it needs, because the observed list includes whatever an existing compromise already contacts.
+3. **Run the alert default first, then add the drop.** In a default-deny design the allow rules aren't the ones to observe. The blocking rule is the default action, so run the policy with the alert default action (Alert in a Next Generation policy, or the alert variant in a Classic policy) and no drop default, review what it would drop, and then add the drop. For a new or migrated Next Generation policy, monitor mode is the whole-policy alternative. See [Roll out new blocking rules in a non-enforcing action first](#roll-out-new-blocking-rules-in-a-non-enforcing-action-first).
+4. **Add resolved IP validation with resolved-domain rules.** An allowed name in the SNI doesn't guarantee that the client connects to that name's address. [Resolved IP validation](https://docs.aws.amazon.com/network-firewall/latest/developerguide/route53-resolved-ip-validation.html) checks that Route 53 Resolver returned the destination IP address, and it works without TLS inspection. Validation is scoped to the Availability Zone, and only a firewall attached natively to a transit gateway carries the client's zone, so a centralized design needs that attachment type or a distributed firewall in each VPC. In other centralized designs, confirm that `DnsAzUnavailableFlows` stays at zero in alert mode before you enforce, because flows that reach the firewall from another zone can't be validated. See [Roll out resolved IP validation in alert mode](#roll-out-resolved-ip-validation-in-alert-mode).
+5. **Keep DNS Firewall as the first and cheapest layer, but never the only one**, as described in [Use DNS Firewall in allow-list mode for sensitive workloads](#use-dns-firewall-in-allow-list-mode-for-sensitive-workloads).
+6. **Add content inspection only where a requirement calls for it.** Allow-listing is the primary control and TLS inspection is an addition to it. See [Default to domain allow-listing without decryption](#default-to-domain-allow-listing-without-decryption) and [Decrypt only the flows that need content inspection](#decrypt-only-the-flows-that-need-content-inspection), and use VPC endpoints and data perimeters for AWS service traffic.
+
+| Alternative | Why it isn't the default |
+| --- | --- |
+| **Block list of known-bad domains** | Can't keep up with new destinations, and leaves exfiltration to arbitrary hosts open |
+| **DNS Firewall only** | Cheap and broad, but clients with hardcoded IP addresses or DNS over HTTPS bypass it |
+| **SNI-only allow-listing** | A client can send an allowed name in the SNI and connect to a different address; resolved IP validation closes this without decryption |
+| **Content inspection as the primary control** | Network Firewall has no classifier-based data loss prevention, so content rules add to the allow-list rather than replace it (see [Default to domain allow-listing without decryption](#default-to-domain-allow-listing-without-decryption)) |
+| **Drop all as the default action** | Drops the handshake before the SNI arrives, so allow rules never match |
+
+Both address families need the same policy. The domain rules match on names and apply to IPv4 and IPv6 traffic alike, but a centralized NAT/Proxy design uses IPv4 NAT, so confirm that IPv6 traffic reaches a firewall endpoint too (see [Understand that there is no managed NAT66](#understand-that-there-is-no-managed-nat66)).
+
+***Key insight:*** *Destination allow-listing with a default-deny policy is the primary egress control. DNS Firewall, resolved IP validation, and selective content inspection each cover a gap that the allow-list leaves, and none of them replaces it.*
+
 #### Roll out resolved IP validation in alert mode
 
 When enforced, resolved IP validation blocks connections to any IP address that Route 53 Resolver didn't return, including legitimate ones. Check these before you enforce it:
@@ -272,26 +299,67 @@ DNS tunneling encodes data in DNS queries to exfiltrate information through what
 
 #### Restrict S3 access to authorized buckets only
 
-A common exfiltration vector is uploading data to an attacker-controlled S3 bucket using legitimate AWS credentials. VPC endpoint policies on the S3 gateway endpoint can restrict which buckets are accessible from your VPC — limiting access to your organization's buckets only. This is a control that DNS Firewall and Network Firewall cannot provide because the traffic uses a legitimate AWS endpoint.
+A common exfiltration vector is uploading data to an attacker-controlled S3 bucket using legitimate AWS credentials. A [VPC endpoint policy](https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-access.html) on the S3 gateway endpoint restricts which buckets are reachable from your VPC and which principals can use the endpoint. This is a control that DNS Firewall and Network Firewall cannot provide because the traffic uses a legitimate AWS endpoint.
 
 ```json
 {
   "Statement": [
     {
-      "Sid": "RestrictToOrgBuckets",
-      "Effect": "Deny",
+      "Sid": "AllowOrgIdentitiesToOrgBuckets",
+      "Effect": "Allow",
       "Principal": "*",
-      "Action": "s3:*",
+      "Action": "*",
       "Resource": "*",
       "Condition": {
-        "StringNotEquals": {
+        "StringEquals": {
+          "aws:PrincipalOrgID": "o-your-org-id",
           "aws:ResourceOrgID": "o-your-org-id"
         }
       }
+    },
+    {
+      "Sid": "AllowReadOfRequiredAwsOwnedBuckets",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::example-aws-owned-bucket/*"
     }
   ]
 }
 ```
+
+The first statement allows a request only when the calling principal and the bucket both belong to your organization, and everything that no statement allows is denied. The second statement is the explicit allowance for AWS-owned buckets that your workloads read, such as package repositories and agent downloads. Name each bucket instead of widening the first statement.
+
+The example is minimal. The reference [S3 endpoint policy](https://github.com/aws-samples/data-perimeter-policy-examples/tree/main/vpc_endpoint_policies) also allows AWS service principals (`aws:PrincipalIsAWSService`), which some services that operate in your network need, and names more AWS-owned buckets, so start from it for the full version.
+
+Two incorrect designs are common. A policy that constrains only `aws:ResourceOrgID` lets credentials from any account use your endpoint, so an attacker who holds stolen credentials from outside your organization can move data out through your network. A policy that denies every resource outside the organization breaks workloads that depend on AWS-owned buckets, and the failure appears in production as access denied errors from package managers and agents. Requests without credentials, such as anonymous reads of public data, carry no principal organization and fail the first statement, so allow those by bucket as in the second statement.
+
+#### Build a data perimeter from three objectives, not one policy
+
+A data perimeter is a set of preventive guardrails that allow access only when the identity is trusted, the resource is trusted, and the network is expected. An endpoint policy enforces two of those three at your network edge. The table shows what each policy type enforces. The third objective has to be enforced on the resource, so a design that uses only endpoint policies, or only bucket policies, leaves one side open.
+
+| Boundary | Condition key | On your network (VPC endpoint policies) | On your resources (RCPs and resource policies) | On your identities (SCPs) |
+| --- | --- | --- | --- | --- |
+| **Trusted identities** | `aws:PrincipalOrgID` | Only your identities use your endpoints | Only your identities access your resources | Not applicable |
+| **Trusted resources** | `aws:ResourceOrgID` | Only your resources are reachable through your endpoints | Not applicable | Your identities access only your resources |
+| **Expected networks** | `aws:SourceVpce`, `aws:SourceVpc`, `aws:SourceIp` | Not applicable | Your resources are reachable only from your networks | Your identities call AWS only from your networks |
+
+Enforce the third objective on the resource, because no policy on your network can stop a request that never uses your network. A bucket policy that denies requests not arriving through your VPC endpoints protects one bucket; an RCP applies the same condition to every supported resource in the organization, and SCPs apply the network condition to your own principals. Prefer the organization-wide policy types where they are available, and use bucket policies for the exceptions that need their own rules.
+
+Plan the exceptions before you enforce, because each one is a failure mode:
+
+* **AWS service principals and forward access sessions.** Services such as AWS CloudTrail deliver to your bucket as a service principal from AWS-owned networks, and services such as AWS CloudFormation call other services with your credentials from AWS networks. A network deny blocks both unless it exempts them: exempt `aws:PrincipalIsAWSService` in RCPs and endpoint policies, and `aws:ViaAWSService` in RCPs and SCPs. SCPs don't apply to service principals, but they do apply to forward access sessions, because those use your principals' credentials.
+* **On-premises and internet-based users.** Requests from on premises that reach AWS through a public endpoint arrive from your NAT or proxy addresses, not from a VPC. Allow those ranges with `aws:SourceIp`, and list IPv6 prefixes as well as IPv4 prefixes. The VPC-based keys are independent of the address family.
+* **Compute outside your VPC.** AWS Lambda functions and similar services that run in AWS-owned networks fail a VPC-based network condition. Run them in your VPC where the service allows it. For the rest, the [policy examples](https://github.com/aws-samples/data-perimeter-policy-examples) exclude a role from the network deny with a principal tag (`dp:exclude:network`) that the deny checks, which gives those workloads an exception path.
+* **Cross-Region requests.** An endpoint carries only requests to its own Region. A call to a bucket in another Region leaves through the NAT gateway or internet gateway and never meets the endpoint policy. Region restrictions in SCPs cover your own principals. For credentials from outside the organization, block the service endpoints of Regions you don't use with egress filtering, as described in [Combine VPC endpoint policies with DNS Firewall for AWS service traffic](#combine-vpc-endpoint-policies-with-dns-firewall-for-aws-service-traffic).
+
+Extend the pattern to interface endpoints for AWS APIs such as AWS Key Management Service (AWS KMS), AWS Secrets Manager, and AWS Security Token Service (AWS STS). Attach an endpoint policy that names your organization as the only principal source and, where the service supports `aws:ResourceOrgID`, as the only resource owner, so that the endpoint serves your keys and secrets and nothing else. Check each service's support in the [endpoint policy documentation](https://docs.aws.amazon.com/vpc/latest/privatelink/aws-services-privatelink-support.html), because a service without endpoint policy support allows full access through the endpoint. Endpoints for services that you or a third party publish also allow full access, as described in [Use endpoint policies for defense in depth](../connectivity/within-aws.md#use-endpoint-policies-for-defense-in-depth).
+
+Roll out deny policies in stages. First audit with AWS CloudTrail, which records the endpoint that each API call used, and with VPC Flow Logs, which show API traffic that bypasses your endpoints through the NAT gateway. Then enforce in a test account that runs your real workloads, and only then move the policy to production organizational units. Validate the policies with IAM Access Analyzer before you attach them. An untested deny at the organization root is an outage for every account.
+
+The perimeter complements DNS Firewall and Network Firewall and doesn't replace them. It decides who may call which AWS resource from which network, but it has no view of traffic to non-AWS destinations or of API calls that skip your endpoints. DNS Firewall and Network Firewall control where traffic can go. For AWS service traffic, policy-based control costs less than content inspection: gateway endpoints have no charge, interface endpoints process data at a lower per-GB rate than Network Firewall (see [PrivateLink pricing](https://aws.amazon.com/privatelink/pricing/)), and SCPs and RCPs add no charge.
+
+***Key insight:*** *A data perimeter has three sides: trusted identities, trusted resources, and expected networks. Endpoint policies cover two of them at your network edge, and resource-side policies are the only way to cover the third.*
 
 #### Combine VPC endpoint policies with DNS Firewall for AWS service traffic
 
@@ -437,7 +505,7 @@ DNS Firewall is **not sufficient alone** when:
 * Domain filtering via SNI, or via resolved IP validation for non-TLS protocols, is needed as a backstop to DNS Firewall
 * Egress policy must differ between Amazon ECS or Amazon EKS workloads that share a VPC or subnet (use container associations)
 * You're replacing a self-hosted Squid or other forward-proxy fleet (use a NAT/Proxy firewall). The proxy hostname resolves only to the firewall endpoint in the client's own Availability Zone, with no failover, so run the firewall in every Availability Zone that has clients
-* Centralized IPv4 egress must serve VPCs with overlapping CIDRs through one set of egress IP addresses (use a NAT/Proxy firewall). Its NAT gateways use IPv4 addresses, so IPv6 still exits each VPC through its egress-only internet gateway (see [Understand that there is no managed NAT66](#understand-that-there-is-no-managed-nat66))
+* Centralized IPv4 egress must serve VPCs with overlapping CIDRs through one set of egress IP addresses (use a NAT/Proxy firewall). Its NAT gateways use IPv4 addresses, so IPv6 still exits each VPC through its egress-only internet gateway (see [Understand that there is no managed NAT66](#understand-that-there-is-no-managed-nat66)). For the full NAT comparison, see [Choose a NAT option by traffic pattern](../connectivity/internet.md#choose-a-nat-option-by-traffic-pattern).
 
 Network Firewall is **not the right choice** when:
 
@@ -475,6 +543,7 @@ Egress TLS inspection is **not the right choice** when:
 | **Firewall Manager + DNS Firewall** | Centralized policy definition and automatic deployment | Per-VPC DNS query filtering |
 | **Firewall Manager + Network Firewall** | Centralized rule group management across accounts | Per-VPC or centralized-VPC traffic inspection |
 | **VPC Endpoints + Endpoint Policies** | Private path for AWS service traffic | Authorization scoping (restrict to org buckets, specific KMS keys) |
+| **Endpoint Policies + SCPs and RCPs** | Identity and resource scoping at your network edge | Organization-wide resource-side enforcement of expected networks (data perimeter) |
 | **DNS Firewall + CloudWatch** | Domain filtering and blocking | Alerting on blocked queries, dashboards for egress patterns |
 | **Network Firewall + Amazon ECS / Amazon EKS** | Per-workload egress rules using container associations | Task and pod lifecycle events that keep the source IP set current |
 
@@ -553,6 +622,30 @@ The [Internet Connectivity](../connectivity/internet.md) page covers the archite
     Private connectivity to AWS services without internet gateway, NAT, or public IP requirements.
 
     [:octicons-arrow-right-24: PrivateLink documentation](https://docs.aws.amazon.com/vpc/latest/privatelink/what-is-privatelink.html)
+
+*   :material-file-document: **Building a Data Perimeter on AWS**
+
+    ---
+
+    Whitepaper that defines the identity, resource, and network objectives, the policy types that enforce each, and the exceptions to plan for.
+
+    [:octicons-arrow-right-24: Data perimeter whitepaper](https://docs.aws.amazon.com/whitepapers/latest/building-a-data-perimeter-on-aws/building-a-data-perimeter-on-aws.html)
+
+*   :material-github: **Data perimeter policy examples**
+
+    ---
+
+    Sample SCPs, RCPs, and VPC endpoint policies for each perimeter objective, including the service principal and AWS-owned resource exceptions.
+
+    [:octicons-arrow-right-24: Policy examples repository](https://github.com/aws-samples/data-perimeter-policy-examples)
+
+*   :material-file-document: **VPC endpoint policies**
+
+    ---
+
+    How endpoint policies work, which endpoints support them, and the default full-access policy.
+
+    [:octicons-arrow-right-24: Endpoint policy documentation](https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-access.html)
 
 *   :material-currency-usd: **NAT gateway pricing**
 

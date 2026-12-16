@@ -317,7 +317,7 @@ The remaining options (VPC peering, AWS Transit Gateway, AWS Cloud WAN) are conn
 | **AWS PrivateLink endpoint services** | Cross-VPC and cross-account TCP reach without peering, with per-consumer endpoint connections. | An NLB in the provider VPC, the endpoint service, the per-consumer interface VPC endpoints, and the connection-acceptance process for each new consumer. Scales linearly with the number of consumer VPCs. |
 | **Internal ALB / NLB over existing connectivity** | The load balancer the application team owns. | The connectivity layer (VPC peering, AWS Transit Gateway, AWS Cloud WAN), the auth layer (security groups, IAM at the application or another front-door service), and the observability layer (access logs, traces). |
 
-The connectivity-side treatment of these options lives in the [Within AWS](../connectivity/within-aws.md) page.
+The connectivity-side treatment of these options lives in the [Within AWS](../connectivity/within-aws.md) page. The same VPC Lattice approach covers agent traffic: Amazon Bedrock AgentCore Gateway reaches private MCP servers and internal APIs through a `privateEndpoint` on the target, as described in [Reach private MCP servers and internal APIs from Amazon Bedrock AgentCore Gateway](../connectivity/within-aws.md#reach-private-mcp-servers-and-internal-apis-from-amazon-bedrock-agentcore-gateway).
 
 ## Asynchronous service-to-service patterns
 
