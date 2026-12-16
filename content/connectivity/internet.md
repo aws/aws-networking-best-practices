@@ -250,6 +250,37 @@ Treat the provider path as a centralized egress variant. Site-to-Site VPN provid
 
 The [Hybrid and Multi-Cloud Connectivity](hybrid-multicloud.md) page covers VPN and Connect attachment design; [Connectivity Within AWS](within-aws.md) covers the route-table, segment, and Cloud WAN routing-policy controls used by this pattern.
 
+### Choose a NAT option by traffic pattern
+
+Choose the NAT option from the traffic pattern, not from the service you already run: each option translates at a different place, with a different translation type, and the options overlap just enough to be confused. The default rule is to translate once, as close to the workload as the requirement allows, and to prefer IPv6 where it is already enabled so that NAT carries only the IPv4 remainder.
+
+| Traffic pattern | Recommended option | Where translation happens | Translation type | Address the destination sees | Original source IP visible to inspection |
+| --- | --- | --- | --- | --- | --- |
+| **Private IPv4 workloads reach the internet from one VPC** | [NAT gateway](#choose-between-regional-and-zonal-nat-gateway-ipv4) (regional by default) | In the VPC | Many-to-one | The NAT gateway's public address | Yes, when inspection sits before the NAT |
+| **Many VPCs share one egress point** | NAT gateway in a shared egress VPC, reached through Transit Gateway or AWS Cloud WAN ([centralized egress](#centralized-ipv4-egress)) | In the egress VPC | Many-to-one | The egress NAT gateway's public address | Yes, with a routed firewall before the NAT |
+| **Many VPCs with overlapping CIDRs share one egress point and one set of allow-listed source addresses** | Network Firewall [NAT/Proxy firewall](https://docs.aws.amazon.com/network-firewall/latest/developerguide/nfw-proxy.html) reached through VPC endpoint associations | In the firewall's VPC, after inspection | Many-to-one | The firewall's NAT gateway addresses | Yes, the firewall filters before its NAT gateways translate. Overlapping VPCs can send the same address, so scope per-VPC rules by endpoint VPC |
+| **Workloads on a non-routable secondary CIDR reach other VPCs or on premises** | Private NAT gateway in a routable subnet (see [Use secondary CIDRs strategically, not as a crutch](../foundation/cidr.md#use-secondary-cidrs-strategically-not-as-a-crutch)) | In the VPC | Many-to-one | The private NAT gateway's routable address | Yes, when inspection sits before the NAT |
+| **Reach an inherited overlapping network** | Managed 1:1 NAT on a Transit Gateway or Cloud WAN attachment (see [Never overlap CIDR blocks across VPCs you might connect](../foundation/cidr.md#never-overlap-cidr-blocks-across-vpcs-you-might-connect)) | At the attachment | Static 1:1 | The mapped, non-overlapping address | Depends on where inspection sits relative to the attachment. Transit Gateway doesn't support 1:1 NAT on Network Function attachments, so check the attachment type first |
+| **IPv6-only workloads reach IPv4-only destinations** | NAT64 and DNS64 on a NAT gateway | In the VPC | Many-to-one, IPv6 to IPv4 | The NAT gateway's public IPv4 address | Yes, when inspection sits before the NAT |
+| **IPv6 egress** | [Egress-only internet gateway](https://docs.aws.amazon.com/vpc/latest/userguide/egress-only-internet-gateway.html), with no NAT | None | None | The workload's own IPv6 address | Yes, nothing translates it |
+
+Automated internet firewall, in preview, runs Network Firewall with native NAT in the internet gateway of each VPC. Don't design around it until it's generally available.
+
+The table doesn't say what breaks, so check each option against its pricing dimensions and its failure mode before you pick it.
+
+| Option | Pricing dimensions | IPv6 behavior | Do not use when, and the failure mode |
+| --- | --- | --- | --- |
+| **NAT gateway** | Per hour and per GB processed, plus data transfer. A centralized design adds hub data processing on every flow | IPv4 only, except NAT64 | You expect it to serve a private NAT use case. A regional NAT gateway is for public egress, and private NAT stays on the zonal model. A single zonal NAT gateway is a single point of failure for its VPC |
+| **NAT/Proxy firewall** | Endpoint hours and per-GB processing, plus the firewall's NAT gateways. See [Network Firewall pricing](https://aws.amazon.com/network-firewall/pricing/) | NAT gateways use IPv4, so IPv6 still exits each VPC through its egress-only internet gateway | You expect to attach an existing NAT gateway, attach the firewall to a transit gateway, or change its VPC and NAT settings later: it creates its own NAT gateways and fixes those settings at creation. Destinations see only the NAT gateway addresses, and overlapping VPCs can send the same source address, so write per-VPC rules on the firewall endpoint's VPC |
+| **Private NAT gateway** | Per hour and per GB processed, plus hub processing if traffic crosses Transit Gateway | IPv4 only | You need an inbound path to the translated workloads, or you stack it with other translations. Destinations can't tell workloads apart behind one address |
+| **Managed 1:1 NAT** | NAT gateway-hour and per-GB data-processing charges, plus standard data transfer. See [NAT gateway pricing](https://aws.amazon.com/vpc/pricing/) | IPv4 only. IPv6 passes untranslated | You need only outbound access from a large range: 1:1 needs a translated block the same size as each original range, while a private NAT gateway hides the whole range behind a few addresses. It doesn't translate IPv6 ULA ranges, and not every attachment type supports it |
+| **NAT64 and DNS64** | NAT gateway hours and processing | Translates IPv6 traffic to IPv4 for IPv6-only workloads | The destination is reachable over IPv6, where the NAT adds cost and a hop |
+| **Egress-only internet gateway** | No per-GB processing charge | IPv6 only | You need filtering. It gives direction, not filtering, so pair it with security groups, DNS Firewall, or a firewall |
+
+Avoid stacking translations. NAT at every routing boundary, plus a translated global segment, produces double translation and a shared bottleneck, and each layer hides the true source from the next. Choose between many-to-one and 1:1 by direction: a private NAT gateway hides a non-routable range behind a few addresses for outbound flows only, and [1:1 NAT](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-nat.html) gives bidirectional reach to an overlapping or reused range, including with carrier-grade NAT ranges as NAT CIDRs that extend your address space without renumbering.
+
+***Key insight:*** *Pick the NAT option by the problem: many-to-one for outbound egress, 1:1 when flows must work in both directions across overlapping or reused ranges, a NAT/Proxy firewall for overlapping VPCs behind one inspected egress, and no NAT for IPv6.*
+
 ### Combining ingress and egress patterns
 
 Ingress and egress are independent decisions. A workload can use decentralized ingress with centralized egress, or the other way around. The combinations that come up most often:
@@ -298,7 +329,7 @@ Organizations building internet connectivity from a clean slate can start with t
 
 1. **Decentralized ingress as the default**. Each application team owns its public-facing entry point. Use Amazon CloudFront and AWS WAF in front of L7 workloads (with CloudFront VPC Origins for VPC-hosted backends), and NLB or AWS Global Accelerator in front of L4 workloads. Apply per-VPC AWS Network Firewall or GWLB-with-third-party-firewall endpoints where L4 inspection is required, with rule sets managed centrally through AWS Firewall Manager.
 2. **IPv6 through an egress-only internet gateway**. This path is decentralized by design because each VPC owns its gateway. When an external provider must inspect IPv6, use the provider path in item 6 instead.
-3. **Regional NAT gateway for IPv4 egress in every new VPC**. Single NAT gateway ID per VPC, no public subnet required, simpler routing.
+3. **Regional NAT gateway for IPv4 egress in every new VPC**. Single NAT gateway ID per VPC, no public subnet required, simpler routing. Pick any other NAT option only for a traffic pattern in [Choose a NAT option by traffic pattern](#choose-a-nat-option-by-traffic-pattern).
 4. **Reduce IPv4 egress volume from day one**. Gateway VPC endpoints for S3 and DynamoDB in every VPC at no charge. Interface VPC endpoints for the AWS services your workloads call most.
 5. **Choose the IPv4 egress pattern based on organizational fit**. Decentralized for team autonomy, dual-stack symmetry, or latency sensitivity. Centralized for cost pressure at scale or a single physical inspection point. Both deliver uniform policy — through AWS Firewall Manager and Route 53 DNS Firewall in the decentralized case, and through the shared inspection layer in the centralized case.
 6. **Use an external security provider only when it is already the enterprise policy boundary**. Build regional provider paths with symmetric return routing for both address families; otherwise use the simpler AWS-native design.
