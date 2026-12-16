@@ -923,6 +923,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#choose-a-nat-option-by-traffic-pattern" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose a NAT option by traffic pattern
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#combining-ingress-and-egress-patterns" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2042,6 +2053,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#choose-a-nat-option-by-traffic-pattern" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose a NAT option by traffic pattern
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#combining-ingress-and-egress-patterns" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2423,6 +2445,130 @@
 </tbody>
 </table>
 <p>The <a href="../hybrid-multicloud/">Hybrid and Multi-Cloud Connectivity</a> page covers <abbr title="Virtual Private Network">VPN</abbr> and Connect attachment design; <a href="../within-aws/">Connectivity Within AWS</a> covers the route-table, segment, and Cloud WAN routing-policy controls used by this pattern.</p>
+<h3 id="choose-a-nat-option-by-traffic-pattern">Choose a <abbr title="Network Address Translation">NAT</abbr> option by traffic pattern<a class="headerlink" href="#choose-a-nat-option-by-traffic-pattern" title="Permanent link">&para;</a></h3>
+<p>Choose the <abbr title="Network Address Translation">NAT</abbr> option from the traffic pattern, not from the service you already run: each option translates at a different place, with a different translation type, and the options overlap just enough to be confused. The default rule is to translate once, as close to the workload as the requirement allows, and to prefer <abbr title="Internet Protocol version 6">IPv6</abbr> where it is already enabled so that <abbr title="Network Address Translation">NAT</abbr> carries only the <abbr title="Internet Protocol version 4">IPv4</abbr> remainder.</p>
+<table>
+<thead>
+<tr>
+<th>Traffic pattern</th>
+<th>Recommended option</th>
+<th>Where translation happens</th>
+<th>Translation type</th>
+<th>Address the destination sees</th>
+<th>Original source IP visible to inspection</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Private <abbr title="Internet Protocol version 4">IPv4</abbr> workloads reach the internet from one <abbr title="Virtual Private Cloud">VPC</abbr></strong></td>
+<td><a href="#choose-between-regional-and-zonal-nat-gateway-ipv4"><abbr title="Network Address Translation">NAT</abbr> gateway</a> (regional by default)</td>
+<td>In the <abbr title="Virtual Private Cloud">VPC</abbr></td>
+<td>Many-to-one</td>
+<td>The <abbr title="Network Address Translation">NAT</abbr> gateway's public address</td>
+<td>Yes, when inspection sits before the <abbr title="Network Address Translation">NAT</abbr></td>
+</tr>
+<tr>
+<td><strong>Many VPCs share one egress point</strong></td>
+<td><abbr title="Network Address Translation">NAT</abbr> gateway in a shared egress <abbr title="Virtual Private Cloud">VPC</abbr>, reached through Transit Gateway or AWS Cloud WAN (<a href="#centralized-ipv4-egress">centralized egress</a>)</td>
+<td>In the egress <abbr title="Virtual Private Cloud">VPC</abbr></td>
+<td>Many-to-one</td>
+<td>The egress <abbr title="Network Address Translation">NAT</abbr> gateway's public address</td>
+<td>Yes, with a routed firewall before the <abbr title="Network Address Translation">NAT</abbr></td>
+</tr>
+<tr>
+<td><strong>Many VPCs with overlapping CIDRs share one egress point and one set of allow-listed source addresses</strong></td>
+<td>Network Firewall <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/nfw-proxy.html"><abbr title="Network Address Translation">NAT</abbr>/Proxy firewall</a> reached through <abbr title="Virtual Private Cloud">VPC</abbr> endpoint associations</td>
+<td>In the firewall's <abbr title="Virtual Private Cloud">VPC</abbr>, after inspection</td>
+<td>Many-to-one</td>
+<td>The firewall's <abbr title="Network Address Translation">NAT</abbr> gateway addresses</td>
+<td>Yes, the firewall filters before its <abbr title="Network Address Translation">NAT</abbr> gateways translate. Overlapping VPCs can send the same address, so scope per-<abbr title="Virtual Private Cloud">VPC</abbr> rules by endpoint <abbr title="Virtual Private Cloud">VPC</abbr></td>
+</tr>
+<tr>
+<td><strong>Workloads on a non-routable secondary <abbr title="Classless Inter-Domain Routing">CIDR</abbr> reach other VPCs or on premises</strong></td>
+<td>Private <abbr title="Network Address Translation">NAT</abbr> gateway in a routable subnet (see <a href="../../foundation/cidr/#use-secondary-cidrs-strategically-not-as-a-crutch">Use secondary CIDRs strategically, not as a crutch</a>)</td>
+<td>In the <abbr title="Virtual Private Cloud">VPC</abbr></td>
+<td>Many-to-one</td>
+<td>The private <abbr title="Network Address Translation">NAT</abbr> gateway's routable address</td>
+<td>Yes, when inspection sits before the <abbr title="Network Address Translation">NAT</abbr></td>
+</tr>
+<tr>
+<td><strong>Reach an inherited overlapping network</strong></td>
+<td>Managed 1:1 <abbr title="Network Address Translation">NAT</abbr> on a Transit Gateway or Cloud WAN attachment (see <a href="../../foundation/cidr/#never-overlap-cidr-blocks-across-vpcs-you-might-connect">Never overlap <abbr title="Classless Inter-Domain Routing">CIDR</abbr> blocks across VPCs you might connect</a>)</td>
+<td>At the attachment</td>
+<td>Static 1:1</td>
+<td>The mapped, non-overlapping address</td>
+<td>Depends on where inspection sits relative to the attachment. Transit Gateway doesn't support 1:1 <abbr title="Network Address Translation">NAT</abbr> on Network Function attachments, so check the attachment type first</td>
+</tr>
+<tr>
+<td><strong><abbr title="Internet Protocol version 6">IPv6</abbr>-only workloads reach <abbr title="Internet Protocol version 4">IPv4</abbr>-only destinations</strong></td>
+<td>NAT64 and DNS64 on a <abbr title="Network Address Translation">NAT</abbr> gateway</td>
+<td>In the <abbr title="Virtual Private Cloud">VPC</abbr></td>
+<td>Many-to-one, <abbr title="Internet Protocol version 6">IPv6</abbr> to <abbr title="Internet Protocol version 4">IPv4</abbr></td>
+<td>The <abbr title="Network Address Translation">NAT</abbr> gateway's public <abbr title="Internet Protocol version 4">IPv4</abbr> address</td>
+<td>Yes, when inspection sits before the <abbr title="Network Address Translation">NAT</abbr></td>
+</tr>
+<tr>
+<td><strong><abbr title="Internet Protocol version 6">IPv6</abbr> egress</strong></td>
+<td><a href="https://docs.aws.amazon.com/vpc/latest/userguide/egress-only-internet-gateway.html">Egress-only internet gateway</a>, with no <abbr title="Network Address Translation">NAT</abbr></td>
+<td>None</td>
+<td>None</td>
+<td>The workload's own <abbr title="Internet Protocol version 6">IPv6</abbr> address</td>
+<td>Yes, nothing translates it</td>
+</tr>
+</tbody>
+</table>
+<p>Automated internet firewall, in preview, runs Network Firewall with native <abbr title="Network Address Translation">NAT</abbr> in the internet gateway of each <abbr title="Virtual Private Cloud">VPC</abbr>. Don't design around it until it's generally available.</p>
+<p>The table doesn't say what breaks, so check each option against its pricing dimensions and its failure mode before you pick it.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Pricing dimensions</th>
+<th><abbr title="Internet Protocol version 6">IPv6</abbr> behavior</th>
+<th>Do not use when, and the failure mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><abbr title="Network Address Translation">NAT</abbr> gateway</strong></td>
+<td>Per hour and per GB processed, plus data transfer. A centralized design adds hub data processing on every flow</td>
+<td><abbr title="Internet Protocol version 4">IPv4</abbr> only, except NAT64</td>
+<td>You expect it to serve a private <abbr title="Network Address Translation">NAT</abbr> use case. A regional <abbr title="Network Address Translation">NAT</abbr> gateway is for public egress, and private <abbr title="Network Address Translation">NAT</abbr> stays on the zonal model. A single zonal <abbr title="Network Address Translation">NAT</abbr> gateway is a single point of failure for its <abbr title="Virtual Private Cloud">VPC</abbr></td>
+</tr>
+<tr>
+<td><strong><abbr title="Network Address Translation">NAT</abbr>/Proxy firewall</strong></td>
+<td>Endpoint hours and per-GB processing, plus the firewall's <abbr title="Network Address Translation">NAT</abbr> gateways. See <a href="https://aws.amazon.com/network-firewall/pricing/">Network Firewall pricing</a></td>
+<td><abbr title="Network Address Translation">NAT</abbr> gateways use <abbr title="Internet Protocol version 4">IPv4</abbr>, so <abbr title="Internet Protocol version 6">IPv6</abbr> still exits each <abbr title="Virtual Private Cloud">VPC</abbr> through its egress-only internet gateway</td>
+<td>You expect to attach an existing <abbr title="Network Address Translation">NAT</abbr> gateway, attach the firewall to a transit gateway, or change its <abbr title="Virtual Private Cloud">VPC</abbr> and <abbr title="Network Address Translation">NAT</abbr> settings later: it creates its own <abbr title="Network Address Translation">NAT</abbr> gateways and fixes those settings at creation. Destinations see only the <abbr title="Network Address Translation">NAT</abbr> gateway addresses, and overlapping VPCs can send the same source address, so write per-<abbr title="Virtual Private Cloud">VPC</abbr> rules on the firewall endpoint's <abbr title="Virtual Private Cloud">VPC</abbr></td>
+</tr>
+<tr>
+<td><strong>Private <abbr title="Network Address Translation">NAT</abbr> gateway</strong></td>
+<td>Per hour and per GB processed, plus hub processing if traffic crosses Transit Gateway</td>
+<td><abbr title="Internet Protocol version 4">IPv4</abbr> only</td>
+<td>You need an inbound path to the translated workloads, or you stack it with other translations. Destinations can't tell workloads apart behind one address</td>
+</tr>
+<tr>
+<td><strong>Managed 1:1 <abbr title="Network Address Translation">NAT</abbr></strong></td>
+<td><abbr title="Network Address Translation">NAT</abbr> gateway-hour and per-GB data-processing charges, plus standard data transfer. See <a href="https://aws.amazon.com/vpc/pricing/"><abbr title="Network Address Translation">NAT</abbr> gateway pricing</a></td>
+<td><abbr title="Internet Protocol version 4">IPv4</abbr> only. <abbr title="Internet Protocol version 6">IPv6</abbr> passes untranslated</td>
+<td>You need only outbound access from a large range: 1:1 needs a translated block the same size as each original range, while a private <abbr title="Network Address Translation">NAT</abbr> gateway hides the whole range behind a few addresses. It doesn't translate <abbr title="Internet Protocol version 6">IPv6</abbr> ULA ranges, and not every attachment type supports it</td>
+</tr>
+<tr>
+<td><strong>NAT64 and DNS64</strong></td>
+<td><abbr title="Network Address Translation">NAT</abbr> gateway hours and processing</td>
+<td>Translates <abbr title="Internet Protocol version 6">IPv6</abbr> traffic to <abbr title="Internet Protocol version 4">IPv4</abbr> for <abbr title="Internet Protocol version 6">IPv6</abbr>-only workloads</td>
+<td>The destination is reachable over <abbr title="Internet Protocol version 6">IPv6</abbr>, where the <abbr title="Network Address Translation">NAT</abbr> adds cost and a hop</td>
+</tr>
+<tr>
+<td><strong>Egress-only internet gateway</strong></td>
+<td>No per-GB processing charge</td>
+<td><abbr title="Internet Protocol version 6">IPv6</abbr> only</td>
+<td>You need filtering. It gives direction, not filtering, so pair it with security groups, <abbr title="Domain Name System">DNS</abbr> Firewall, or a firewall</td>
+</tr>
+</tbody>
+</table>
+<p>Avoid stacking translations. <abbr title="Network Address Translation">NAT</abbr> at every routing boundary, plus a translated global segment, produces double translation and a shared bottleneck, and each layer hides the true source from the next. Choose between many-to-one and 1:1 by direction: a private <abbr title="Network Address Translation">NAT</abbr> gateway hides a non-routable range behind a few addresses for outbound flows only, and <a href="https://docs.aws.amazon.com/vpc/latest/tgw/tgw-nat.html">1:1 <abbr title="Network Address Translation">NAT</abbr></a> gives bidirectional reach to an overlapping or reused range, including with carrier-grade <abbr title="Network Address Translation">NAT</abbr> ranges as <abbr title="Network Address Translation">NAT</abbr> CIDRs that extend your address space without renumbering.</p>
+<p><strong><em>Key insight:</em></strong> <em>Pick the <abbr title="Network Address Translation">NAT</abbr> option by the problem: many-to-one for outbound egress, 1:1 when flows must work in both directions across overlapping or reused ranges, a <abbr title="Network Address Translation">NAT</abbr>/Proxy firewall for overlapping VPCs behind one inspected egress, and no <abbr title="Network Address Translation">NAT</abbr> for <abbr title="Internet Protocol version 6">IPv6</abbr>.</em></p>
 <h3 id="combining-ingress-and-egress-patterns">Combining ingress and egress patterns<a class="headerlink" href="#combining-ingress-and-egress-patterns" title="Permanent link">&para;</a></h3>
 <p>Ingress and egress are independent decisions. A workload can use decentralized ingress with centralized egress, or the other way around. The combinations that come up most often:</p>
 <ul>
@@ -2542,7 +2688,7 @@
 <ol>
 <li><strong>Decentralized ingress as the default</strong>. Each application team owns its public-facing entry point. Use Amazon CloudFront and AWS <abbr title="Web Application Firewall">WAF</abbr> in front of L7 workloads (with CloudFront <abbr title="Virtual Private Cloud">VPC</abbr> Origins for <abbr title="Virtual Private Cloud">VPC</abbr>-hosted backends), and <abbr title="Network Load Balancer">NLB</abbr> or AWS Global Accelerator in front of L4 workloads. Apply per-<abbr title="Virtual Private Cloud">VPC</abbr> AWS Network Firewall or <abbr title="Gateway Load Balancer">GWLB</abbr>-with-third-party-firewall endpoints where L4 inspection is required, with rule sets managed centrally through AWS Firewall Manager.</li>
 <li><strong><abbr title="Internet Protocol version 6">IPv6</abbr> through an egress-only internet gateway</strong>. This path is decentralized by design because each <abbr title="Virtual Private Cloud">VPC</abbr> owns its gateway. When an external provider must inspect <abbr title="Internet Protocol version 6">IPv6</abbr>, use the provider path in item 6 instead.</li>
-<li><strong>Regional <abbr title="Network Address Translation">NAT</abbr> gateway for <abbr title="Internet Protocol version 4">IPv4</abbr> egress in every new <abbr title="Virtual Private Cloud">VPC</abbr></strong>. Single <abbr title="Network Address Translation">NAT</abbr> gateway ID per <abbr title="Virtual Private Cloud">VPC</abbr>, no public subnet required, simpler routing.</li>
+<li><strong>Regional <abbr title="Network Address Translation">NAT</abbr> gateway for <abbr title="Internet Protocol version 4">IPv4</abbr> egress in every new <abbr title="Virtual Private Cloud">VPC</abbr></strong>. Single <abbr title="Network Address Translation">NAT</abbr> gateway ID per <abbr title="Virtual Private Cloud">VPC</abbr>, no public subnet required, simpler routing. Pick any other <abbr title="Network Address Translation">NAT</abbr> option only for a traffic pattern in <a href="#choose-a-nat-option-by-traffic-pattern">Choose a <abbr title="Network Address Translation">NAT</abbr> option by traffic pattern</a>.</li>
 <li><strong>Reduce <abbr title="Internet Protocol version 4">IPv4</abbr> egress volume from day one</strong>. Gateway <abbr title="Virtual Private Cloud">VPC</abbr> endpoints for <abbr title="Simple Storage Service">S3</abbr> and DynamoDB in every <abbr title="Virtual Private Cloud">VPC</abbr> at no charge. Interface <abbr title="Virtual Private Cloud">VPC</abbr> endpoints for the AWS services your workloads call most.</li>
 <li><strong>Choose the <abbr title="Internet Protocol version 4">IPv4</abbr> egress pattern based on organizational fit</strong>. Decentralized for team autonomy, dual-stack symmetry, or latency sensitivity. Centralized for cost pressure at scale or a single physical inspection point. Both deliver uniform policy — through AWS Firewall Manager and Route 53 <abbr title="Domain Name System">DNS</abbr> Firewall in the decentralized case, and through the shared inspection layer in the centralized case.</li>
 <li><strong>Use an external security provider only when it is already the enterprise policy boundary</strong>. Build regional provider paths with symmetric return routing for both address families; otherwise use the simpler AWS-native design.</li>
@@ -2579,7 +2725,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 7, 2026 18:07:52 UTC">December 7, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 21:39:26 UTC">December 15, 2026</span>
   </span>
 
     
