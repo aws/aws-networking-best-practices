@@ -381,7 +381,7 @@ Protect the registration itself:
 * **Use a monitored role mailbox for registrant contacts.** A mailbox tied to one person's account stops receiving verification and renewal notices when that person leaves. Verification emails that go unanswered can suspend a domain.
 * **Treat the TLD's registration rules as lead time.** Registries differ in what they require, how long registration and transfer take, and which contacts they verify, so plan a new domain or a TLD change as a project with lead time. See [Domains you can register](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/registrar-tld-list.html) for the current list instead of designing around a fixed set.
 
-This decision belongs in the account boundary planning that precedes the first workload, because the failure is unrecoverable once a dependent account closes. Moving a registration between AWS accounts later is a [documented transfer](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-transfer-between-aws-accounts.html), so placement is reversible until then.
+This decision belongs in the account boundary planning that precedes the first workload, because the failure is unrecoverable once the account that holds the registration is closed or suspended. Until then, placement is reversible: moving a registration between AWS accounts is a [documented transfer](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-transfer-between-aws-accounts.html).
 
 ***Key insight:*** *Register domains in a protected account that no workload account depends on for recovery, and keep root user email off any domain that lives in the account it recovers.*
 
