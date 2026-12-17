@@ -36,7 +36,7 @@ Each layer adds a distinct capability: security groups enforce port and protocol
 
     ---
 
-    Stateful deep packet inspection for outbound traffic: domain filtering, Suricata-compatible IPS signatures, and protocol-aware rules. For explicit proxy and NAT, create it as a NAT/Proxy firewall; you can't convert an existing firewall, and [other settings](https://docs.aws.amazon.com/network-firewall/latest/developerguide/nfw-proxy-considerations.html) are also fixed at creation. The heavyweight option for full traffic inspection.
+    Stateful deep packet inspection for outbound traffic: domain filtering, Suricata-compatible IPS signatures, and protocol-aware rules. For explicit proxy and NAT, create it as a NAT/Proxy firewall; you can't convert an existing firewall, and [other settings](https://docs.aws.amazon.com/network-firewall/latest/developerguide/nfw-proxy-considerations.html) are also fixed at creation. To inspect the internet traffic of every VPC in scope without route changes, use the [automated internet firewall](https://docs.aws.amazon.com/network-firewall/latest/developerguide/internet-gateway-firewall.html) (preview). The heavyweight option for full traffic inspection.
 
 *   :material-lan-connect: **VPC Endpoints (AWS PrivateLink)**
 
@@ -291,6 +291,41 @@ When workloads share a VPC, subnet, and security group, as Amazon ECS tasks and 
 
 On a transit gateway-attached firewall that inspects egress for both clusters and other workloads, scope instances and whole VPCs with resource context, and pods and tasks inside shared cluster VPCs with container associations, each in its own rule group in the same policy. Resource context also covers the traffic a container association can't see: pod traffic that leaves through the node's address, such as IPv6 pods reaching IPv4 destinations, can still be scoped by the node's subnet or security group.
 
+### Egress with NAT/Proxy and automated internet firewalls
+
+These practices apply after you choose which firewall owns each egress flow (see [Choose the firewall capability and the attachment point as separate decisions](perimeter-inbound.md#choose-the-firewall-capability-and-the-attachment-point-as-separate-decisions) and [Give each traffic flow exactly one owning firewall](perimeter-inbound.md#give-each-traffic-flow-exactly-one-owning-firewall)).
+
+#### Keep proxied and non-proxied egress on one NAT/Proxy firewall
+
+A NAT/Proxy firewall also inspects traffic that isn't sent to the proxy. Traffic that your route tables send to its firewall endpoint is [inspected like routed traffic](https://docs.aws.amazon.com/network-firewall/latest/developerguide/nfw-proxy-how-it-works.html). With **Enable NAT on non-proxy traffic** turned on (the default), that traffic also leaves through the firewall's NAT gateways. Send non-HTTP egress to the same firewall instead of a separate routed firewall, so one policy and one set of egress addresses cover both paths.
+
+You set **Enable NAT on non-proxy traffic** when you create the firewall, together with the VPC, the NAT connectivity type and addresses, and the custom hostname and certificate (see the Network Firewall card in [Key capabilities](#key-capabilities)). Turn it off only when another device in your VPC must translate non-proxy traffic; the firewall then returns that traffic to your route tables without translation. If the firewall serves VPCs in other accounts through endpoint associations, plan TLS inspection before you create those associations, because a firewall [can't have both](https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-and-firewall-endpoints-considerations.html) a TLS inspection configuration and an endpoint association in another account.
+
+#### Allowlist the egress addresses of every Availability Zone the firewall runs in
+
+A NAT/Proxy firewall has one NAT gateway in each Availability Zone, and traffic leaves through the NAT gateway in the client's Availability Zone. The proxy hostname resolves only to the firewall endpoint in the client's own Availability Zone, with [no failover](https://docs.aws.amazon.com/network-firewall/latest/developerguide/nfw-proxy-considerations.html), so a partner that allowlists one zone's addresses breaks clients in the other zones. Give partners the addresses of every Availability Zone the firewall runs in. [Adding an Availability Zone](https://docs.aws.amazon.com/network-firewall/latest/developerguide/nfw-proxy-nat-gateways.html) creates a new NAT gateway with new addresses, so update partner allowlists before you add one.
+
+The automated internet firewall uses [separate NAT addresses for each VPC](https://docs.aws.amazon.com/network-firewall/latest/developerguide/internet-gateway-firewall-how-it-works.html#internet-gateway-firewall-nat-outbound). If destinations allowlist your addresses, use an IPAM policy to allocate them from one contiguous block that you can publish once.
+
+#### Use the automated internet firewall when VPC owners must not be able to bypass egress inspection
+
+The [automated internet firewall](https://docs.aws.amazon.com/network-firewall/latest/developerguide/internet-gateway-firewall-how-it-works.html) (preview) inspects internet traffic inline at the internet gateway of every VPC in scope, so route changes inside a VPC can't send egress around it, and new VPCs in scope are covered automatically. It translates outbound IPv4 traffic after inspection for subnets with outbound-only or flexible connectivity, so those subnets don't need their own NAT gateways.
+
+* **It inspects only traffic that crosses an in-scope internet gateway.** Egress that leaves through a central egress VPC is inspected at that VPC's internet gateway. If a NAT/Proxy firewall in the egress VPC already owns that traffic, leave the egress VPC out of the deployment's scope so the flow keeps one owner.
+* **IPv6 is inspected but not translated.** In preview it doesn't perform NAT64, so IPv6-only workloads that reach IPv4 destinations still need a NAT gateway.
+* **It doesn't replace DNS Firewall.** Keep DNS Firewall as the first layer (see [Deploy DNS Firewall before Network Firewall](#deploy-dns-firewall-before-network-firewall)).
+
+#### Add a NAT/Proxy firewall or the automated internet firewall beside an existing design one flow at a time
+
+When you add either option to an environment that already runs routed firewalls, move only the internet egress flows to it and leave east-west and hybrid flows on the routed firewall that owns them.
+
+* **Share the new egress addresses before cutover.** The NAT gateway addresses are fixed when you create the firewall, so you can give them to partners before any traffic moves.
+* **Move a flow's route and remove the old firewall from its path in the same change.** If the routed firewall still sits between the workload and the NAT/Proxy firewall, both firewalls inspect the flow.
+* **Pilot new rules in a non-enforcing action.** See [Roll out new blocking rules in a non-enforcing action first](#roll-out-new-blocking-rules-in-a-non-enforcing-action-first).
+* **For the automated internet firewall, set intentionally isolated subnets to exclude before you create the deployment.** With flexible connectivity, the default, a subnet that routes to the internet gateway [gains outbound access](https://docs.aws.amazon.com/network-firewall/latest/developerguide/internet-gateway-firewall-existing-architectures.html) through the firewall's NAT even when its resources have no public IP address.
+* **Expect egress addresses to change when you remove a NAT gateway.** On day one the automated internet firewall filters traffic from existing NAT gateways without translating it again. When you later remove a NAT gateway from the path, that traffic leaves from addresses that the firewall assigns, or from your IPAM pool, so update partner allowlists first.
+* **Retire the old inspection path after you confirm coverage.** The automated internet firewall can replace transit gateway-attached firewalls that inspect internet traffic. Remove them once your policy covers the same rules, so internet flows don't keep two owners.
+
 ### Data exfiltration prevention
 
 #### Block DNS tunneling with DNS Firewall
@@ -379,6 +414,10 @@ Firewall Manager DNS Firewall policies support priority ordering, so you can lay
 
 For environments using AWS Network Firewall (whether in a centralized egress VPC or distributed per-VPC), Firewall Manager manages the firewall policy centrally. Rule groups are defined once and applied across all firewall endpoints in scope. This ensures that a new VPC or account automatically inherits the organization's egress inspection baseline.
 
+#### Manage the automated internet firewall through Network Security Manager
+
+The automated internet firewall takes its policy from [Network Security Manager](https://docs.aws.amazon.com/network-firewall/latest/developerguide/internet-gateway-firewall-how-it-works.html#internet-gateway-firewall-concepts), not from a Firewall Manager policy. An NSM policy combines NSM rules and optional NSM templates, and a deployment binds the policy to a scope: your organization, organizational units, accounts, or specific VPCs. Traffic inspection rules in an NSM policy reference Network Firewall rule groups, either AWS managed or your own, so write the organization baseline as rule groups that both your Firewall Manager policies and your NSM policies can use. Logs from all in-scope VPCs are available [in one place](https://docs.aws.amazon.com/network-firewall/latest/developerguide/internet-gateway-firewall-logging-monitoring.html).
+
 #### Separate rule ownership between central and application teams
 
 A practical model for multi-account egress governance:
@@ -406,6 +445,7 @@ Deploy every new blocking rule in its non-enforcing action, and change it to enf
 | **Network Firewall default-deny allow list** | The alert form of the stateful default action (`aws:alert_established`, or `aws:alert_strict`; strict rule order only), or an `ALERTLIST` domain list rule group | Alert logs and flow logs, for the destinations that the default action would block | Adding the legitimate destinations to the allow list, then changing the default action to its drop form (`aws:drop_established` or `aws:drop_strict`) |
 | **Network Firewall managed rule groups** | The [drop-to-alert override](https://docs.aws.amazon.com/network-firewall/latest/APIReference/API_StatefulRuleGroupOverride.html) | Alert logs | Removing the override |
 | **Network Firewall Next Generation policy** | [Monitor mode](https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-policy-v2-policy-mode.html) for the whole policy | Alert logs and the `FirewallDefaultActionApplied` metric | Switching the policy to enforce mode |
+| **Automated internet firewall (preview)** | Monitor mode, set in the NSM policy | Access logs and alert logs | Switching the policy to enforce mode |
 | **DNS Firewall** | The Alert action, which allows the query and logs it | [Resolver query logs](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-query-logs.html) | Changing the action to Block |
 
 These conditions decide whether the window produces usable evidence:
@@ -440,7 +480,7 @@ DNS Firewall operates at the resolution layer and is protocol-agnostic — it bl
 
 AWS does not offer a managed NAT for IPv6. IPv6 egress is always decentralized (per-VPC egress-only internet gateway) and cannot be centralized through a shared egress VPC the way IPv4 can. This means:
 
-* IPv6 egress inspection must happen per-VPC (Network Firewall endpoints in each VPC) or at the DNS layer (DNS Firewall, which is centrally managed regardless of egress topology).
+* IPv6 egress inspection must happen per-VPC (Network Firewall endpoints in each VPC, or the automated internet firewall at each internet gateway) or at the DNS layer (DNS Firewall, which is centrally managed regardless of egress topology).
 * There is no IPv6 equivalent of routing all egress through a centralized NAT gateway for inspection.
 * For organizations that require a single physical inspection point, this is a factor in IPv6 adoption planning.
 
@@ -504,15 +544,34 @@ DNS Firewall is **not sufficient alone** when:
 * You must catch connections to hardcoded IPs that bypass DNS
 * Domain filtering via SNI, or via resolved IP validation for non-TLS protocols, is needed as a backstop to DNS Firewall
 * Egress policy must differ between Amazon ECS or Amazon EKS workloads that share a VPC or subnet (use container associations)
-* You're replacing a self-hosted Squid or other forward-proxy fleet (use a NAT/Proxy firewall). The proxy hostname resolves only to the firewall endpoint in the client's own Availability Zone, with no failover, so run the firewall in every Availability Zone that has clients
-* Centralized IPv4 egress must serve VPCs with overlapping CIDRs through one set of egress IP addresses (use a NAT/Proxy firewall). Its NAT gateways use IPv4 addresses, so IPv6 still exits each VPC through its egress-only internet gateway (see [Understand that there is no managed NAT66](#understand-that-there-is-no-managed-nat66)). For the full NAT comparison, see [Choose a NAT option by traffic pattern](../connectivity/internet.md#choose-a-nat-option-by-traffic-pattern).
 
 Network Firewall is **not the right choice** when:
 
 * DNS Firewall alone covers your domain-filtering needs (avoid the cost)
 * The workload has no internet egress (no traffic to inspect)
 * Budget constraints make per-endpoint-hour charges prohibitive (use DNS Firewall as primary)
-* As a NAT/Proxy firewall, when the destination must see the client source IP or the firewall must attach to a transit gateway or AWS Cloud WAN (use a routed firewall)
+
+A **NAT/Proxy firewall** is the right choice when:
+
+* You're replacing a self-hosted Squid or other forward-proxy fleet. The proxy hostname resolves only to the firewall endpoint in the client's own Availability Zone, with no failover, so run the firewall in every Availability Zone that has clients
+* Centralized IPv4 egress must serve VPCs with overlapping CIDRs through one set of egress IP addresses. Its NAT gateways use IPv4 addresses, so IPv6 still exits each VPC through its egress-only internet gateway (see [Understand that there is no managed NAT66](#understand-that-there-is-no-managed-nat66)). For the full NAT comparison, see [Choose a NAT option by traffic pattern](../connectivity/internet.md#choose-a-nat-option-by-traffic-pattern).
+* You want to decrypt only selected domains (see [Decrypt only the flows that need content inspection](#decrypt-only-the-flows-that-need-content-inspection))
+* You want one managed component that filters and translates, with one set of egress addresses for proxied and non-proxied traffic (see [Keep proxied and non-proxied egress on one NAT/Proxy firewall](#keep-proxied-and-non-proxied-egress-on-one-natproxy-firewall))
+
+A NAT/Proxy firewall is **not the right choice** when:
+
+* The destination or your rules must see the client source IP (use a routed firewall)
+* The firewall must attach to a transit gateway or AWS Cloud WAN (use a routed firewall)
+
+The **automated internet firewall** (preview) is the right choice when:
+
+* Central security must guarantee inspection of internet traffic in VPCs that other teams own, without owning their routes
+* New VPCs must be covered as soon as they're created
+
+The automated internet firewall is **not the right choice** when:
+
+* Workloads depend on a preview limitation, such as NAT64, Regional NAT, or subnets in Local Zones (see the [preview notes](https://docs.aws.amazon.com/network-firewall/latest/developerguide/internet-gateway-firewall.html))
+* A NAT/Proxy firewall or a routed firewall already owns the same internet flows and you don't plan to retire it
 
 **Egress TLS inspection** is the right choice when:
 
@@ -538,7 +597,7 @@ Egress TLS inspection is **not the right choice** when:
 | --- | --- | --- |
 | **DNS Firewall + VPC Endpoints** | Domain-based blocking for internet-bound traffic | Path elimination for AWS service traffic (never hits DNS Firewall for endpoint-resolved names) |
 | **DNS Firewall + Network Firewall** | First-pass domain filtering at DNS resolution (cheap, fast) | Second-pass inspection of actual traffic (catches hardcoded IPs, IPS signatures, protocol violations) |
-| **Network Firewall + NAT gateway** | Stateful inspection before traffic exits | Address translation and egress path for IPv4: with a routed firewall, your own NAT gateway after the firewall endpoint, which preserves the client source IP through inspection; with a NAT/Proxy firewall, NAT gateways that the firewall creates, which replace the client source IP |
+| **Network Firewall + NAT gateway** | Stateful inspection before traffic exits | Address translation and egress path for IPv4: with a routed firewall, your own NAT gateway after the firewall endpoint, which preserves the client source IP through inspection; with a NAT/Proxy firewall, NAT gateways that the firewall creates, which replace the client source IP; with the automated internet firewall (preview), native NAT at the internet gateway, with no NAT gateway |
 | **Security Groups + DNS Firewall** | Port/protocol restriction at the ENI | Domain-based restriction at DNS resolution |
 | **Firewall Manager + DNS Firewall** | Centralized policy definition and automatic deployment | Per-VPC DNS query filtering |
 | **Firewall Manager + Network Firewall** | Centralized rule group management across accounts | Per-VPC or centralized-VPC traffic inspection |
@@ -551,15 +610,15 @@ Egress TLS inspection is **not the right choice** when:
 
 The [Internet Connectivity](../connectivity/internet.md) page covers the architectural trade-offs of centralized vs. decentralized egress from a connectivity perspective. From a security lens, the key question is: **where does inspection happen?**
 
-| Dimension | Decentralized inspection | Centralized inspection |
-| --- | --- | --- |
-| **Inspection placement** | Network Firewall endpoints per-VPC, DNS Firewall per-VPC (managed centrally) | Single Network Firewall in shared egress VPC |
-| **Policy consistency** | Achieved through Firewall Manager — same rule groups everywhere | Achieved by single inspection point — all traffic passes through one firewall |
-| **IPv6 support** | Works naturally (IPv6 egress is per-VPC by design) | IPv6 cannot be centralized (no managed NAT66), so IPv6 inspection is per-VPC regardless |
-| **Failure domain** | Firewall issue affects one VPC | Firewall issue affects all consuming VPCs |
-| **Cost at scale** | Per-VPC endpoint hours accumulate | One set of endpoints, but Transit Gateway/Cloud WAN processing on every flow |
-| **Visibility** | Per-VPC flow logs and firewall logs | Single pane of glass for all egress traffic |
-| **Best fit** | Smaller environments, team autonomy, dual-stack workloads | Large environments with dedicated security operations, IPv4-heavy traffic, compliance mandating single inspection point |
+| Dimension | Decentralized inspection | Centralized inspection | Automated internet firewall (preview) |
+| --- | --- | --- | --- |
+| **Inspection placement** | Network Firewall endpoints per-VPC, DNS Firewall per-VPC (managed centrally) | Single Network Firewall in shared egress VPC, reached through Transit Gateway or Cloud WAN, or through endpoint associations of a NAT/Proxy firewall | Inline at the internet gateway of every VPC in scope |
+| **Policy consistency** | Achieved through Firewall Manager — same rule groups everywhere | Achieved by single inspection point — all traffic passes through one firewall | Achieved through a Network Security Manager deployment, which extends to new VPCs in scope |
+| **IPv6 support** | Works naturally (IPv6 egress is per-VPC by design) | IPv6 cannot be centralized (no managed NAT66), so IPv6 inspection is per-VPC regardless | Inspected at each internet gateway without translation; no NAT64 in preview |
+| **Failure domain** | Firewall issue affects one VPC | Firewall issue affects all consuming VPCs | Per-VPC firewall; a policy issue affects every VPC in the deployment's scope |
+| **Cost at scale** | Per-VPC endpoint hours accumulate | One set of endpoints, but Transit Gateway/Cloud WAN processing on every flow; endpoint associations avoid transit processing but add endpoints in each VPC | No NAT gateways for outbound-only and flexible subnets; see [Network Firewall pricing](https://aws.amazon.com/network-firewall/pricing/) for its dimensions |
+| **Visibility** | Per-VPC flow logs and firewall logs | Single pane of glass for all egress traffic | Central view of internet activity from all VPCs in scope |
+| **Best fit** | Smaller environments, team autonomy, dual-stack workloads | Large environments with dedicated security operations, IPv4-heavy traffic, compliance mandating single inspection point | Many VPCs owned by different teams, where central security must guarantee inspection without owning routes |
 
 ***Key insight:*** *Centralized and decentralized inspection both deliver uniform policy when managed through Firewall Manager. The difference is whether the data plane is distributed (per-VPC endpoints) or concentrated (shared egress VPC). Choose based on operational model and cost, not on policy consistency — both achieve it.*
 
