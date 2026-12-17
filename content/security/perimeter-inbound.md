@@ -210,6 +210,26 @@ This separation is about inspection behavior and rule design, not standard traff
 
 Deploy new stateful drop rules in the alert action first, and for an allow-list policy start the stateful default action in its alert form before you change it to drop. Enforce only after the alert and flow logs show that no legitimate traffic matches, because a drop that matches an undocumented dependency breaks it immediately. See [Roll out new blocking rules in a non-enforcing action first](outbound.md#roll-out-new-blocking-rules-in-a-non-enforcing-action-first) for the window, the logs, and the exceptions.
 
+#### Plan Network Firewall capacity by dimension
+
+Network Firewall capacity has five dimensions, and one of them can't be changed after you create the resource. Plan them before you onboard VPCs to a shared firewall, because a shared inspection layer concentrates every consumer's rules and traffic on one set of limits. AWS publishes the quota dimensions, including a bandwidth limit per Availability Zone, but it doesn't describe how a firewall handles bursts or how quickly it scales toward that limit, so the design has to cover both.
+
+| Dimension | What constrains the design | Changeable later? | What to do |
+| --- | --- | --- | --- |
+| **Rule group capacity** | Each rule group reserves capacity in the policy that references it. The reserved capacity also counts toward the policy's total | **No.** It is fixed when you create the rule group, and an update can't exceed it | Set it with headroom for the group's lifetime, or plan to replace the group. See [Setting rule group capacity](https://docs.aws.amazon.com/network-firewall/latest/developerguide/nwfw-rule-group-capacity.html) |
+| **Policy and account limits** | Rule groups per policy, capacity consumed per policy, and firewalls, policies, and rule groups per account and Region | Some are adjustable through a quota request | Read the [Network Firewall quotas](https://docs.aws.amazon.com/network-firewall/latest/developerguide/quotas.html), and check the consumed capacity of rule groups and policies on a schedule so that you alarm before a change is rejected |
+| **Endpoints per Availability Zone** | One firewall endpoint per Availability Zone in use, each billed by the hour, plus the VPC endpoint associations that other VPCs create against the firewall in that zone, which have their own quota per firewall in each zone | Yes, by adding or removing subnets and associations | Place one endpoint in every Availability Zone that carries workload traffic, as described in [Deploy Network Firewall for stateful L3/L4 inspection at the VPC boundary](#deploy-network-firewall-for-stateful-l3l4-inspection-at-the-vpc-boundary) |
+| **Bandwidth per Availability Zone** | A firewall's endpoints in one Availability Zone share one bandwidth limit, including endpoints created through VPC endpoint associations. Network Firewall drops traffic over the limit, so every VPC that you onboard to a shared firewall draws on the same pool | **No.** The quota can't be changed. Splitting consumers across firewalls adds capacity | Sum the expected peak of all consumers in each zone against the [quota](https://docs.aws.amazon.com/network-firewall/latest/developerguide/quotas.html), and keep headroom |
+| **Traffic scaling** | Network Firewall scales with traffic, but the documentation doesn't describe how bursts are handled or how quickly the firewall scales toward the bandwidth limit | Not applicable | Baseline the CloudWatch metrics, load test, and keep headroom (see below) |
+
+Rule group capacity is a one-way door in the sense of the [Decision Framework](../decision-framework.md): a group created with too little capacity can't take the rules that an incident requires, and the fix is to create a new group and replace the old one in the policy, in a change window instead of as an emergency edit. Active threat defense managed rule groups have their own capacity limits that differ from other rule groups, so check them separately.
+
+For traffic, baseline the packets and bytes received, the packets dropped, and the packets dropped for other reasons from the [CloudWatch metrics](https://docs.aws.amazon.com/network-firewall/latest/developerguide/monitoring-cloudwatch.html) for each Availability Zone before you add consumers. For both Classic and Next Generation policies, the other-dropped-packets metric includes packets throttled because traffic bursts, so a rise in it is the signal that a firewall is near its limit. Load test a representative mix of flows, including burst patterns such as batch jobs that start together, before you onboard more VPCs to a shared firewall. The documentation counts throttled packets but doesn't describe the burst level or the time to scale, so don't design on the assumption that a burst is absorbed, even below the bandwidth limit. If a consumer's peak is uncertain, give it its own firewall or per-VPC inspection, which isolates that consumer's burst from everyone else's and keeps it from consuming the shared zone bandwidth.
+
+Next Generation policies change the capacity model, and the two [policy types](https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-policy-versions.html) can't be combined on one firewall. The firewall engine and the IPS engine have separate rule capacity, so rules in one never reduce what the other has, whereas all stateful rules in a Classic policy share one pool. Rules that you author directly in a policy, as embedded rule groups, draw capacity on demand instead of reserving it up front, while rule groups shared across policies still reserve a fixed capacity. See [Setting rule group capacity in a Next Generation policy](https://docs.aws.amazon.com/network-firewall/latest/developerguide/rule-group-capacity-v2.html).
+
+***Key insight:*** *Rule group capacity is the one Network Firewall dimension that can't be changed after creation, so size it for the group's lifetime. The bandwidth limit per Availability Zone is shared by every VPC on a firewall, and burst behavior isn't described, so measure it and keep headroom instead of assuming it.*
+
 ### Gateway Load Balancer and third-party firewalls
 
 #### Use GWLB when your organization requires specific vendor capabilities
@@ -405,6 +425,14 @@ The processing cost of an inspected path is the sum of the hub charges and the f
     Context store setup, writing rules against VPC, subnet, security group, and attachment IDs, destination matching, logging, and sync troubleshooting.
 
     [:octicons-arrow-right-24: Context-aware rules](https://docs.aws.amazon.com/network-firewall/latest/developerguide/context-aware-rules.html)
+
+*   :material-file-document: **Network Firewall rule group capacity and quotas**
+
+    ---
+
+    How rule group capacity is set and reserved in a policy, and the quotas that bound rule groups, policies, and firewalls.
+
+    [:octicons-arrow-right-24: Rule group capacity](https://docs.aws.amazon.com/network-firewall/latest/developerguide/nwfw-rule-group-capacity.html)
 
 *   :material-shield-check: **AWS Shield documentation**
 
