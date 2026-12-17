@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/favicon.ico">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
   
@@ -64,7 +64,7 @@
   
   
 
-<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-ZCN9MVZ9P6"),document.addEventListener("DOMContentLoaded",(function(){document.forms.search&&document.forms.search.query.addEventListener("blur",(function(){this.value&&e("event","search",{search_term:this.value})}));document$.subscribe((function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",(function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)})),t.hidden=!1})),location$.subscribe((function(t){e("config","G-ZCN9MVZ9P6",{page_path:t.pathname})}))}));var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-ZCN9MVZ9P6",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
+<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-ZCN9MVZ9P6"),document.addEventListener("DOMContentLoaded",function(){document.forms.search&&document.forms.search.query.addEventListener("blur",function(){this.value&&e("event","search",{search_term:this.value})});document$.subscribe(function(){var t=document.forms.feedback;if(void 0!==t)for(var a of t.querySelectorAll("[type=submit]"))a.addEventListener("click",function(a){a.preventDefault();var n=document.location.pathname,d=this.getAttribute("data-md-value");e("event","feedback",{page:n,data:d}),t.firstElementChild.disabled=!0;var r=t.querySelector(".md-feedback__note [data-md-value='"+d+"']");r&&(r.hidden=!1)}),t.hidden=!1}),location$.subscribe(function(t){e("config","G-ZCN9MVZ9P6",{page_path:t.pathname})})});var t=document.createElement("script");t.async=!0,t.src="https://www.googletagmanager.com/gtag/js?id=G-ZCN9MVZ9P6",document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>
   
     <script>if("undefined"!=typeof __md_analytics){var consent=__md_get("__consent");consent&&consent.analytics&&__md_analytics()}</script>
   
@@ -2513,6 +2513,47 @@
 <p>Translate workload demand into throughput before choosing connection sizes. Separate recurring traffic, which permanent capacity must carry, from one-time bulk transfers that may justify temporary capacity or migration tooling. Prefer several independent, equal-capacity connections with ECMP over one larger port: a single port remains one capacity failure, while unequal ECMP paths can overload the smaller connection. Advertise the same prefixes with matching <abbr title="Border Gateway Protocol">BGP</abbr> attributes across the ECMP paths.</p>
 <p>Size the network after removing the connection or location the design must survive, not from normal utilization with every path available. If the requirement includes two independent failures, add independent devices, connections, or locations until the remaining paths can carry peak traffic; extra members inside one LAG do not protect against loss of its shared endpoint.</p>
 <p>Set <a href="../../observability/service-monitoring/">monitoring</a> warning and action thresholds from the projected utilization after the required failure rather than from a fixed percentage of port speed. Review traffic growth early enough to meet provider, port, and location delivery times. If the preferred facility cannot provide the required port capacity, a provider-managed Ethernet or wavelength service can extend the connection from another Direct Connect location.</p>
+<h4 id="choose-the-billing-mode-by-traffic-profile-and-connection-type">Choose the billing mode by traffic profile and connection type<a class="headerlink" href="#choose-the-billing-mode-by-traffic-profile-and-connection-type" title="Permanent link">&para;</a></h4>
+<p>Direct Connect has two billing modes, and the mode is a design input because it changes what each gigabyte costs. Choose it per connection from the traffic you expect and from whether the connection is dedicated or hosted. See the <a href="https://aws.amazon.com/directconnect/pricing/">Direct Connect pricing</a> and <a href="https://docs.aws.amazon.com/directconnect/latest/PricingGuide/pricing-flat-rate.html">flat-rate pricing guide</a> for current rates and what the flat rate includes.</p>
+<table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Pay-as-you-go</th>
+<th>Flat-rate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>What you pay</strong></td>
+<td>Port hours plus data transfer out</td>
+<td>A fixed hourly rate set by the connection's bandwidth and a pricing tier, with data transfer out from the Regions that the tier covers included</td>
+</tr>
+<tr>
+<td><strong>Connection types</strong></td>
+<td>Dedicated and hosted connections. It is the only option for hosted connections</td>
+<td>Dedicated connections only. Hosted connections provisioned by a partner aren't eligible</td>
+</tr>
+<tr>
+<td><strong>Scope of the setting</strong></td>
+<td>Set per connection, but every connection in one account at one Direct Connect location must use the same mode</td>
+<td>Same as pay-as-you-go. A connection can be switched back, with a limited number of mode changes per connection in a rolling period</td>
+</tr>
+<tr>
+<td><strong>Fits</strong></td>
+<td>Low or spiky transfer volume, where the port hours dominate</td>
+<td>Sustained, high transfer volume out of the Regions that the pricing tier covers, where a predictable monthly cost beats per-GB charges</td>
+</tr>
+<tr>
+<td><strong>Watch for</strong></td>
+<td>Data transfer out grows with the workload</td>
+<td>Data transfer out from a Region outside the selected tier is billed at standard rates, so the tier must cover the Regions you send from, including Regions reached through a Direct Connect gateway, transit gateway, or Cloud WAN core network. Direct Connect SiteLink transfer isn't covered by any tier</td>
+</tr>
+</tbody>
+</table>
+<p>Flat-rate billing is built around port-pairs: two dedicated ports on different devices, in the same or different locations, with the same port speed and pricing tier, placed in a resiliency group. The second port is included, and the pair gives you device or location redundancy by default, which supports the maximum-resiliency design in <a href="#design-resiliency-across-locations-and-devices">Design resiliency across locations and devices</a>. The effective bandwidth of a port-pair is the capacity of a single connection, not the sum of both ports, so size the pair for the failure state as described in <a href="#size-capacity-for-the-failure-state">Size capacity for the failure state</a>. You can also use flat-rate billing on a single connection if you provide redundancy another way, such as a <abbr title="Virtual Private Network">VPN</abbr>, but it costs the same as a port-pair at the same bandwidth and tier, so you give up the second port without saving anything.</p>
+<p>To choose, estimate monthly data transfer out against the fixed hourly cost, check that the tier covers every Region that sends data over the connection, and confirm that the connection is dedicated and that the other connections in the same account at that location can move to the same mode. Re-evaluate when traffic changes, keeping in mind that mode changes per connection are limited. If the costs are close, the port-pair resiliency and the predictable bill favor flat-rate, and low volume or varying source Regions favor pay-as-you-go.</p>
+<p><strong><em>Key insight:</em></strong> <em>Pay-as-you-go suits low or spiky volume and is the only option for hosted connections. Flat-rate suits sustained transfer on dedicated connections and comes with port-pair resiliency.</em></p>
 <h4 id="align-direct-connect-gateways-with-routing-domains">Align Direct Connect gateways with routing domains<a class="headerlink" href="#align-direct-connect-gateways-with-routing-domains" title="Permanent link">&para;</a></h4>
 <p>A Direct Connect gateway is a globally distributed set of <abbr title="Border Gateway Protocol">BGP</abbr> route reflectors outside the data path. It lets VIFs reach associated virtual private gateways, Transit Gateways, or an AWS Cloud WAN core network across Regions without creating a Regional gateway or a Region-specific VIF. Multiple gateways are therefore not an availability mechanism.</p>
 <p>Use one Direct Connect gateway when connections share routing ownership and prefix policy, and when their combined VIF allocations and attachment count fit the gateway's current <a href="https://docs.aws.amazon.com/directconnect/latest/UserGuide/prefix-controls.html">prefix allocation</a> and <a href="https://docs.aws.amazon.com/directconnect/latest/UserGuide/limits.html">attachment quota</a> dimensions. Every attached VIF consumes part of the gateway's shared prefix pool. Separate gateways when ownership, prefix policy, or either capacity dimension requires an independent boundary.</p>
@@ -2706,7 +2747,7 @@
 <li>
 <p><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M7 15h2c0 1.08 1.37 2 3 2s3-.92 3-2c0-1.1-1.04-1.5-3.24-2.03C9.64 12.44 7 11.78 7 9c0-1.79 1.47-3.31 3.5-3.82V3h3v2.18C15.53 5.69 17 7.21 17 9h-2c0-1.08-1.37-2-3-2s-3 .92-3 2c0 1.1 1.04 1.5 3.24 2.03C14.36 11.56 17 12.22 17 15c0 1.79-1.47 3.31-3.5 3.82V21h-3v-2.18C8.47 18.31 7 16.79 7 15"/></svg></span> <strong>AWS Direct Connect pricing</strong></p>
 <hr />
-<p>Port-hour charges for dedicated and hosted connections, plus data transfer out pricing that is typically lower than internet egress.</p>
+<p>Pay-as-you-go port-hour charges for dedicated and hosted connections plus data transfer out pricing that is typically lower than internet egress, and the flat-rate model for dedicated connections.</p>
 <p><a href="https://aws.amazon.com/directconnect/pricing/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Pricing</a></p>
 </li>
 <li>
@@ -3287,7 +3328,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 21:37:46 UTC">December 15, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 16, 2026 22:39:52 UTC">December 16, 2026</span>
   </span>
 
     
@@ -3514,7 +3555,7 @@
           </form>
         </aside>
       </div>
-      <script>var consent=__md_get("__consent");if(consent)for(var input of document.forms.consent.elements)input.name&&(input.checked=consent[input.name]||!1);else"file:"!==location.protocol&&setTimeout((function(){document.querySelector("[data-md-component=consent]").hidden=!1}),250);var form=document.forms.consent;for(var action of["submit","reset"])form.addEventListener(action,(function(e){if(e.preventDefault(),"reset"===e.type)for(var n of document.forms.consent.elements)n.name&&(n.checked=!1);__md_set("__consent",Object.fromEntries(Array.from(new FormData(form).keys()).map((function(e){return[e,!0]})))),location.hash="",location.reload()}))</script>
+      <script>var consent=__md_get("__consent");if(consent)for(var input of document.forms.consent.elements)input.name&&(input.checked=consent[input.name]||!1);else"file:"!==location.protocol&&setTimeout(function(){document.querySelector("[data-md-component=consent]").hidden=!1},250);var form=document.forms.consent;for(var action of["submit","reset"])form.addEventListener(action,function(e){if(e.preventDefault(),"reset"===e.type)for(var n of document.forms.consent.elements)n.name&&(n.checked=!1);__md_set("__consent",Object.fromEntries(Array.from(new FormData(form).keys()).map(function(e){return[e,!0]}))),location.hash="",location.reload()})</script>
     
     
       
