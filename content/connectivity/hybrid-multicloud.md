@@ -96,6 +96,24 @@ Size the network after removing the connection or location the design must survi
 
 Set [monitoring](../observability/service-monitoring.md) warning and action thresholds from the projected utilization after the required failure rather than from a fixed percentage of port speed. Review traffic growth early enough to meet provider, port, and location delivery times. If the preferred facility cannot provide the required port capacity, a provider-managed Ethernet or wavelength service can extend the connection from another Direct Connect location.
 
+#### Choose the billing mode by traffic profile and connection type
+
+Direct Connect has two billing modes, and the mode is a design input because it changes what each gigabyte costs. Choose it per connection from the traffic you expect and from whether the connection is dedicated or hosted. See the [Direct Connect pricing](https://aws.amazon.com/directconnect/pricing/) and [flat-rate pricing guide](https://docs.aws.amazon.com/directconnect/latest/PricingGuide/pricing-flat-rate.html) for current rates and what the flat rate includes.
+
+| Dimension | Pay-as-you-go | Flat-rate |
+| --- | --- | --- |
+| **What you pay** | Port hours plus data transfer out | A fixed hourly rate set by the connection's bandwidth and a pricing tier, with data transfer out from the Regions that the tier covers included |
+| **Connection types** | Dedicated and hosted connections. It is the only option for hosted connections | Dedicated connections only. Hosted connections provisioned by a partner aren't eligible |
+| **Scope of the setting** | Set per connection, but every connection in one account at one Direct Connect location must use the same mode | Same as pay-as-you-go. A connection can be switched back, with a limited number of mode changes per connection in a rolling period |
+| **Fits** | Low or spiky transfer volume, where the port hours dominate | Sustained, high transfer volume out of the Regions that the pricing tier covers, where a predictable monthly cost beats per-GB charges |
+| **Watch for** | Data transfer out grows with the workload | Data transfer out from a Region outside the selected tier is billed at standard rates, so the tier must cover the Regions you send from, including Regions reached through a Direct Connect gateway, transit gateway, or Cloud WAN core network. Direct Connect SiteLink transfer isn't covered by any tier |
+
+Flat-rate billing is built around port-pairs: two dedicated ports on different devices, in the same or different locations, with the same port speed and pricing tier, placed in a resiliency group. The second port is included, and the pair gives you device or location redundancy by default, which supports the maximum-resiliency design in [Design resiliency across locations and devices](#design-resiliency-across-locations-and-devices). The effective bandwidth of a port-pair is the capacity of a single connection, not the sum of both ports, so size the pair for the failure state as described in [Size capacity for the failure state](#size-capacity-for-the-failure-state). You can also use flat-rate billing on a single connection if you provide redundancy another way, such as a VPN, but it costs the same as a port-pair at the same bandwidth and tier, so you give up the second port without saving anything.
+
+To choose, estimate monthly data transfer out against the fixed hourly cost, check that the tier covers every Region that sends data over the connection, and confirm that the connection is dedicated and that the other connections in the same account at that location can move to the same mode. Re-evaluate when traffic changes, keeping in mind that mode changes per connection are limited. If the costs are close, the port-pair resiliency and the predictable bill favor flat-rate, and low volume or varying source Regions favor pay-as-you-go.
+
+***Key insight:*** *Pay-as-you-go suits low or spiky volume and is the only option for hosted connections. Flat-rate suits sustained transfer on dedicated connections and comes with port-pair resiliency.*
+
 #### Align Direct Connect gateways with routing domains
 
 A Direct Connect gateway is a globally distributed set of BGP route reflectors outside the data path. It lets VIFs reach associated virtual private gateways, Transit Gateways, or an AWS Cloud WAN core network across Regions without creating a Regional gateway or a Region-specific VIF. Multiple gateways are therefore not an availability mechanism.
@@ -216,7 +234,7 @@ For production resilience, use independent Direct Connect connections across loc
 
     ---
 
-    Port-hour charges for dedicated and hosted connections, plus data transfer out pricing that is typically lower than internet egress.
+    Pay-as-you-go port-hour charges for dedicated and hosted connections plus data transfer out pricing that is typically lower than internet egress, and the flat-rate model for dedicated connections.
 
     [:octicons-arrow-right-24: Pricing](https://aws.amazon.com/directconnect/pricing/)
 
