@@ -48,7 +48,7 @@ Traffic flows inward through these layers sequentially. A request from the inter
 
     ---
 
-    Stateful and stateless packet inspection at the VPC level. Supports Suricata-compatible IPS rules, domain filtering, and protocol detection. Deployed as firewall endpoints in dedicated subnets with VPC route table integration.
+    Managed stateful inspection and intrusion prevention with Suricata-compatible rules, domain filtering, and protocol detection. A routed firewall receives traffic at firewall endpoints in dedicated subnets or on a Transit Gateway network function attachment. The automated internet firewall (preview) inspects traffic inline at each VPC's internet gateway.
 
 *   :material-server-network: **Gateway Load Balancer — third-party appliance insertion**
 
@@ -152,7 +152,13 @@ Shield Advanced protection is per-resource. If your application uses CloudFront 
 
 #### Deploy Network Firewall for stateful L3/L4 inspection at the VPC boundary
 
-AWS Network Firewall provides managed stateful and stateless inspection between your internet gateway and your workload subnets. It supports Suricata-compatible IPS/IDS rules, domain-based filtering (allow/deny traffic to specific FQDNs), TLS Server Name Indication (SNI) inspection, and protocol detection. Deploy firewall endpoints in dedicated subnets and use VPC ingress routing to direct traffic through them.
+AWS Network Firewall is a managed stateful firewall and intrusion prevention service. It supports Suricata-compatible IPS/IDS rules, domain-based filtering (allow/deny traffic to specific FQDNs), TLS Server Name Indication (SNI) inspection, and protocol detection. You can use it in three ways, and each one receives traffic differently:
+
+* **Routed firewall**: a capability that you choose when you create the firewall. In a VPC, it uses firewall endpoints in dedicated subnets, and VPC ingress routing sends traffic to them. Attached to a transit gateway, it receives traffic from Transit Gateway route tables.
+* **NAT/Proxy firewall**: a capability that you choose when you create the firewall. It runs in one VPC with a firewall endpoint and a NAT gateway in each Availability Zone, and it's built for outbound traffic. Clients send HTTP and HTTPS to its proxy hostname, and VPC route tables send other traffic to its firewall endpoints. See [Outbound Controls](outbound.md#egress-with-natproxy-and-automated-internet-firewalls).
+* **Automated internet firewall (preview)**: a managed firewall that Network Security Manager applies at each in-scope VPC's internet gateway, with no route changes. See [Use the automated internet firewall when VPC owners must not be able to route around inbound inspection](#use-the-automated-internet-firewall-when-vpc-owners-must-not-be-able-to-route-around-inbound-inspection).
+
+For which option owns which traffic flow, see [Choose the firewall capability and the attachment point as separate decisions](#choose-the-firewall-capability-and-the-attachment-point-as-separate-decisions) and [Give each traffic flow exactly one owning firewall](#give-each-traffic-flow-exactly-one-owning-firewall).
 
 The typical deployment for inbound inspection places firewall endpoints between the internet gateway and the public subnets hosting your load balancers. The IGW edge route table directs incoming traffic to the firewall endpoint in the same Availability Zone, and the firewall endpoint's subnet route table forwards inspected traffic to the workload subnets. For the full architectural context on where Network Firewall fits in your ingress and egress paths (centralized vs. per-VPC placement, cost trade-offs, and integration with Transit Gateway or AWS Cloud WAN), see [Internet Connectivity](../connectivity/internet.md).
 
@@ -190,6 +196,46 @@ Inspect everything centrally only when a compliance mandate requires it: it is s
 
 ***Key insight:*** *Inspect the flows that cross a trust boundary and let identity and security groups control the flows that don't. Every flow you send through central inspection pays the hub twice and the firewall once.*
 
+#### Choose the firewall capability and the attachment point as separate decisions
+
+When you create a firewall, you choose its [capability](https://docs.aws.amazon.com/network-firewall/latest/developerguide/nfw-proxy.html), routed or NAT/Proxy, and you can't change it later. Where traffic reaches the firewall is a second, separate choice: firewall endpoints in the firewall's VPC, [endpoint associations](https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-and-firewall-endpoints-considerations.html) in other VPCs, a Transit Gateway network function attachment, or an inspection VPC behind Cloud WAN [service insertion](segmentation.md#service-insertion-for-inter-segment-inspection). Not every combination is valid:
+
+| Capability | Firewall endpoints in its VPC | Endpoint associations in other VPCs | Transit Gateway network function attachment | Cloud WAN service insertion (inspection VPC) |
+| --- | --- | --- | --- | --- |
+| **Routed** | Yes | Yes | Yes, and the only option with [resource context](#write-firewall-rules-against-resource-context-on-transit-gateway-network-function-attachments) | Yes, with IP-based rules |
+| **NAT/Proxy** | Yes | Yes. Traffic leaves through the firewall's NAT gateway in the same Availability Zone | No. A NAT/Proxy firewall is a VPC firewall | No |
+
+Domain filtering doesn't decide between the capabilities, because both filter domains by TLS SNI and HTTP host. Decide on these instead:
+
+* **Choose a routed firewall** when the destination or your rules need the client source IP address, when the firewall must attach to a transit gateway, or when you want rules that match on resource context.
+* **Choose a NAT/Proxy firewall** when VPCs with overlapping CIDRs share one inspected egress, when you want one managed component that filters and translates with a single set of egress addresses, or when you need an explicit proxy, for example to replace a self-managed Squid fleet or to decrypt only selected domains.
+
+See [How a NAT/Proxy firewall works](https://docs.aws.amazon.com/network-firewall/latest/developerguide/nfw-proxy-how-it-works.html) for the full comparison.
+
+#### Give each traffic flow exactly one owning firewall
+
+When you run more than one firewall, decide which one owns each flow before you change any routes. [Inspect flows that cross trust boundaries, not every flow](#inspect-flows-that-cross-trust-boundaries-not-every-flow) decides which flows to inspect; this practice decides which firewall inspects them. A flow that two firewalls inspect pays twice for the same decision: endpoint hours and per-GB processing on both firewalls (see [AWS Network Firewall pricing](https://aws.amazon.com/network-firewall/pricing/)). It also gets two rule sets that can disagree and two sets of logs to correlate during an incident.
+
+| Flow | Owning firewall | How traffic reaches it | IPv6 |
+| --- | --- | --- | --- |
+| **East-west and hybrid** (VPC to VPC, VPC to on-premises) | Routed firewall | Transit Gateway network function attachment, or Cloud WAN service insertion to an inspection VPC | Routed without translation, so the same firewall can own it |
+| **Internet ingress** to public endpoints | Routed firewall in the VPC, or the automated internet firewall (preview) with bidirectional connectivity | IGW edge route table to firewall endpoints (see [Deploy Network Firewall for stateful L3/L4 inspection at the VPC boundary](#deploy-network-firewall-for-stateful-l3l4-inspection-at-the-vpc-boundary)), or inline at the internet gateway | Inspected without translation |
+| **Central internet egress**, including VPCs with overlapping CIDRs | NAT/Proxy firewall in an egress VPC | Explicit proxy and routed traffic through its firewall endpoints or endpoint associations | Its NAT gateways are IPv4 only, so IPv6 leaves each VPC through its egress-only internet gateway and needs per-VPC inspection (see [Understand that there is no managed NAT66](outbound.md#understand-that-there-is-no-managed-nat66)) |
+| **Internet traffic of VPCs that other teams own**, governed centrally | [Automated internet firewall](https://docs.aws.amazon.com/network-firewall/latest/developerguide/internet-gateway-firewall.html) (preview), managed in Network Security Manager | Inline at each VPC's internet gateway, with no route changes, so VPC owners can't route around it | Inspected without translation. In preview it doesn't perform NAT64 |
+
+The automated internet firewall and a routed firewall that inspects the same VPC's internet traffic are two owners for one flow. The automated internet firewall can [replace transit gateway-attached firewalls used for internet inspection](https://docs.aws.amazon.com/network-firewall/latest/developerguide/internet-gateway-firewall-existing-architectures.html) after you confirm equivalent rule coverage. Choose one, and remove the other from that path.
+
+#### Use the automated internet firewall when VPC owners must not be able to route around inbound inspection
+
+The [automated internet firewall](https://docs.aws.amazon.com/network-firewall/latest/developerguide/internet-gateway-firewall-how-it-works.html) (preview) inspects traffic inline at the internet gateway of every VPC in scope, so no subnet or gateway route change inside the VPC can send traffic around it. You define its policy once in Network Security Manager and deploy it to your organization, organizational units, accounts, or specific VPCs, and new VPCs in scope are protected automatically. It needs no firewall subnets and no IGW edge route table.
+
+* **Inbound reachability follows the subnet connectivity type.** Resources with a public IP address accept filtered inbound connections in subnets with bidirectional connectivity, and with flexible connectivity (the default) when their subnet routes to the internet gateway. Outbound-only subnets drop unsolicited inbound traffic.
+* **Check the preview limits before you rely on it for ingress.** In preview it doesn't work with noNAT ingress routing or ingress-only VPC Block Public Access, and subnets in Local Zones aren't inspected. See the [preview notes](https://docs.aws.amazon.com/network-firewall/latest/developerguide/internet-gateway-firewall.html).
+* **Start in monitor mode.** The firewall logs what your rules would block without dropping it, so you can review the impact before you enforce.
+* **Keep one owner for inbound traffic.** If firewall endpoints behind an IGW edge route table already inspect the same VPC's ingress, choose one of the two and remove the other from that path.
+
+***Key insight:*** *Choose the capability and the attachment point separately, then give every flow exactly one owner. Double inspection and gaps in inspection both start with a flow that has two owners or none.*
+
 #### Write firewall rules against resource context on Transit Gateway network function attachments
 
 Resource context reaches only firewalls on a Transit Gateway [network function attachment](../connectivity/within-aws.md#attach-inspection-using-a-network-function-attachment); inspection VPC attachments, per-VPC firewalls, and Cloud WAN service insertion keep IP-based rules. A [context store](https://docs.aws.amazon.com/network-manager/latest/tgwnm/context-stores.html) tracks the VPCs, subnets, security groups, and attachments behind each associated transit gateway, and Transit Gateway adds the sender's context to every packet it sends to a network function attachment. AWS Network Firewall [context-aware rules](https://docs.aws.amazon.com/network-firewall/latest/developerguide/context-aware-rules.html) match on those IDs, so rules follow workloads across accounts and IP changes instead of being rewritten when workloads move. A Gateway Load Balancer network function attachment delivers the same context IDs to third-party firewalls, but the appliance must [resolve them through the Network Manager API](https://docs.aws.amazon.com/network-manager/latest/tgwnm/consume-context-store.html), so rules match only if the vendor's integration does it.
@@ -202,7 +248,9 @@ Resource context reaches only firewalls on a Transit Gateway [network function a
 
 #### Use stateless rules for high-volume, simple filtering and stateful rules for protocol-aware inspection
 
-Network Firewall evaluates stateless rules first (fast, per-packet, no connection tracking) and then passes traffic to the stateful engine (connection-aware, protocol-aware, Suricata rules). Use stateless rules for broad deny patterns (block entire CIDR ranges, drop malformed packets, rate-limit by protocol) and stateful rules for protocol-aware inspection (HTTP host header matching, TLS SNI filtering, IPS signatures).
+This applies to Classic Network Firewall policies. A [Next Generation policy](https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-policy-versions.html), recommended for new firewalls, has no stateless rules: it evaluates a firewall engine for access control and then an IPS engine for threat detection.
+
+In a Classic policy, Network Firewall evaluates stateless rules first (fast, per-packet, no connection tracking) and then passes traffic to the stateful engine (connection-aware, protocol-aware, Suricata rules). Use stateless rules for broad deny patterns (block entire CIDR ranges, drop malformed packets, rate-limit by protocol) and stateful rules for protocol-aware inspection (HTTP host header matching, TLS SNI filtering, IPS signatures).
 
 This separation is about inspection behavior and rule design, not standard traffic-processing price. AWS Network Firewall charges for provisioned endpoint hours and gigabytes processed, regardless of whether stateless or stateful rules evaluate the traffic; additional charges may apply for features such as TLS inspection or active threat defense. See [AWS Network Firewall pricing](https://aws.amazon.com/network-firewall/pricing/).
 
@@ -342,8 +390,8 @@ Shield Advanced is **not needed** for workloads where Shield Standard's automati
 | **Security Groups + VPC Lattice** | Per-ENI access control on the target | Service-level authentication and authorization via IAM auth policies | Always — security groups remain active even when Lattice handles service-to-service auth |
 | **AWS WAF + CloudFront** | L7 request inspection, rate limiting, geo-blocking | Global edge distribution, TLS termination, caching, origin isolation via VPC Origins | Every internet-facing L7 workload — AWS WAF at CloudFront inspects before traffic reaches your Region |
 | **AWS WAF + API Gateway** | Request filtering, IP blocking, rate limiting | API management, throttling, request validation, authorization | API-first workloads where API Gateway is the entry point rather than CloudFront |
-| **Network Firewall + Transit Gateway** | Stateful/stateless VPC traffic inspection | Cross-VPC and hybrid routing | Centralized inspection with the firewall attached directly to the transit gateway as a network function attachment, with static routes sending traffic to it |
-| **Network Firewall + Cloud WAN** | Stateful/stateless VPC traffic inspection | Cross-segment and inter-Region routing with service insertion defined in the network policy | Centralized inspection on a Cloud WAN core network — route inter-segment traffic through the inspection VPC as a policy change rather than manual route tables |
+| **Network Firewall + Transit Gateway** | Stateful inspection and intrusion prevention for VPC traffic | Cross-VPC and hybrid routing | Centralized inspection with the firewall attached directly to the transit gateway as a network function attachment, with static routes sending traffic to it |
+| **Network Firewall + Cloud WAN** | Stateful inspection and intrusion prevention for VPC traffic | Cross-segment and inter-Region routing with service insertion defined in the network policy | Centralized inspection on a Cloud WAN core network — route inter-segment traffic through the inspection VPC as a policy change rather than manual route tables |
 | **Network Firewall + VPC ingress routing** | Inbound traffic inspection before it reaches workload subnets | IGW edge route table directs traffic to firewall endpoints | Per-VPC inspection of internet-bound inbound traffic |
 | **Shield Advanced + AWS WAF** | DDoS protection, DRT access, cost protection | Application-layer attack mitigation, automatic rate limiting | Shield Advanced can instruct AWS WAF to deploy emergency rules during an attack via DRT |
 | **GWLB + Network Firewall** | Third-party appliance inspection for specialized workloads | AWS-managed inspection for standard workloads | Organizations that need vendor-specific features for some traffic and AWS-native for the rest |
@@ -362,7 +410,7 @@ Perimeter controls vary significantly in cost, and understanding the cost model 
 | **AWS WAF** | Per-WebACL + per-rule + per-million-requests ([pricing](https://aws.amazon.com/waf/pricing/)) | Low-moderate for typical workloads | Consolidate rules; use managed rule groups (flat fee) over many custom rules |
 | **AWS Shield Standard** | Free (automatic) | Free | None needed — always active |
 | **AWS Shield Advanced** | Per-organization monthly subscription + data transfer during attacks ([pricing](https://aws.amazon.com/shield/pricing/)) | Significant fixed cost | Single subscription covers all accounts in the Organization |
-| **AWS Network Firewall** | Per-endpoint-hour + per-GB processed ([pricing](https://aws.amazon.com/network-firewall/pricing/)) | Moderate-high per VPC | Use stateless rules for high-volume simple filtering; minimize endpoints by using multi-AZ efficiently |
+| **AWS Network Firewall** | Per-endpoint-hour + per-GB processed ([pricing](https://aws.amazon.com/network-firewall/pricing/)) | Moderate-high per VPC | In Classic policies, use stateless rules for high-volume simple filtering; minimize endpoints by using multi-AZ efficiently |
 | **Gateway Load Balancer** | Per-endpoint-hour + per-GB processed + appliance costs ([pricing](https://aws.amazon.com/elasticloadbalancing/pricing/)) | High per deployment | Right-size appliance fleet; use auto-scaling groups for the target appliances |
 | **AWS Firewall Manager** | Per-policy per-Region ([pricing](https://aws.amazon.com/firewall-manager/pricing/)) | Scales with policy count and Regions | Consolidate policies where possible; evaluate whether manual management is cheaper for small orgs |
 

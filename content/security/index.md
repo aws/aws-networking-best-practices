@@ -14,7 +14,7 @@ The security controls covered here operate on top of the connectivity and applic
 *   **Network ACLs** — Stateless, subnet-level deny rules for defense-in-depth
 *   **AWS WAF** — L7 request inspection on CloudFront, ALB, and API Gateway
 *   **AWS Shield** — DDoS protection (Standard automatic, Advanced for higher-tier)
-*   **AWS Network Firewall** — Managed stateful/stateless inspection at the VPC boundary
+*   **AWS Network Firewall** — Managed stateful inspection and intrusion prevention at the VPC boundary, or inline at every internet gateway with the automated internet firewall (preview)
 *   **Gateway Load Balancer** — Transparent insertion of third-party firewall appliances
 *   **AWS Firewall Manager** — Centralized policy management across all accounts
 
