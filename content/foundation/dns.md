@@ -361,6 +361,30 @@ Two limits decide what else you need:
 
 ***Key insight:*** *Guardrails do nothing until you turn them on, and the activity-based ones protect only records that receive queries. Protect the rest with record set protection.*
 
+### Domain registration
+
+#### Register domains in a dedicated account and keep them out of the root user email dependency
+
+Where a domain is registered is a decision with an unrecoverable failure mode. If you register a domain with Route 53 and use that domain for the root user email address of the same AWS account, you create a circular dependency. When the account is closed or suspended, Route 53 suspends the domain registration shortly afterward. The suspension stops the domain's name servers from resolving, which stops email delivery for the domain. Without email, you can't complete root user password recovery, so you can't sign in, reopen the account, or reinstate the domain, and the domain is eventually deleted with no remediation path. See [Best practices for Amazon Route 53 domain registration](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/best-practices-domain-registration.html).
+
+Avoid the dependency in one of two ways:
+
+* **Register the domain in a separate, protected account.** Register domains that serve as root user email domains for other accounts in a dedicated, protected account, so that the registration stays active when a dependent account is closed. The AWS documentation names an Organizations management account as one example, but this guide recommends keeping the management account free of workloads and infrastructure (see [Separate the management account from networking](organizations.md#separate-the-management-account-from-networking)), so a small dedicated account is the better fit. Restrict who can sign in to that account, and protect it with the same controls as the [networking account](organizations.md#establish-the-networking-account-before-any-workload-accounts).
+* **Use a root user email address on a domain that isn't registered or hosted in AWS.** This removes the dependency between account status and email delivery.
+
+Keep registration separate from DNS hosting. The registrar account and the account that owns the hosted zone can differ: the zone's name servers are set on the registration, so you can register in the protected account and host the zone in the networking account or a workload account. That keeps the high-value registration in a small, locked-down account while teams manage records where they work. Make the registrar account's own recovery path independent of the domains it registers.
+
+Protect the registration itself:
+
+* **Turn on the transfer lock.** [Locking a domain](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-lock.html) prevents the domain from being transferred to another registrar without an explicit unlock, where the TLD registry supports it.
+* **Turn on auto-renew, and monitor it.** Route 53 [emails the registrant contact](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-renew.html) before a domain expires and when a renewal fails, so a failed renewal is only as visible as that mailbox. An expired domain takes down every name under it, so track expiration dates as you would certificate expiry.
+* **Use a monitored role mailbox for registrant contacts.** A mailbox tied to one person's account stops receiving verification and renewal notices when that person leaves. Verification emails that go unanswered can suspend a domain.
+* **Treat the TLD's registration rules as lead time.** Registries differ in what they require, how long registration and transfer take, and which contacts they verify, so plan a new domain or a TLD change as a project with lead time. See [Domains you can register](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/registrar-tld-list.html) for the current list instead of designing around a fixed set.
+
+This decision belongs in the account boundary planning that precedes the first workload, because the failure is unrecoverable once the account that holds the registration is closed or suspended. Until then, placement is reversible: moving a registration between AWS accounts is a [documented transfer](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-transfer-between-aws-accounts.html).
+
+***Key insight:*** *Register domains in a protected account that no workload account depends on for recovery, and keep root user email off any domain that lives in the account it recovers.*
+
 ### IPv6 considerations
 
 #### Configure dual-stack Resolver endpoints from the start
