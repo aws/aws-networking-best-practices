@@ -782,6 +782,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#domain-registration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Domain registration
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ipv6-considerations" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2063,6 +2074,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#domain-registration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Domain registration
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ipv6-considerations" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2476,6 +2498,24 @@
 </ul>
 <p><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zone-change-history.html">Change History</a>, on for every Advanced zone, shows who changed which records and when without searching CloudTrail. It starts when the zone becomes Advanced, is lost for good when the zone is downgraded or deleted, and keeps a fixed retention window, so export it if you need it longer. It covers records only: CloudTrail remains the audit trail for tier, feature, and <abbr title="Virtual Private Cloud">VPC</abbr> association changes (<a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zone-change-history.html#hosted-zone-change-history-vs-cloudtrail">comparison</a>).</p>
 <p><strong><em>Key insight:</em></strong> <em>Guardrails do nothing until you turn them on, and the activity-based ones protect only records that receive queries. Protect the rest with record set protection.</em></p>
+<h3 id="domain-registration">Domain registration<a class="headerlink" href="#domain-registration" title="Permanent link">&para;</a></h3>
+<h4 id="register-domains-in-a-dedicated-account-and-keep-them-out-of-the-root-user-email-dependency">Register domains in a dedicated account and keep them out of the root user email dependency<a class="headerlink" href="#register-domains-in-a-dedicated-account-and-keep-them-out-of-the-root-user-email-dependency" title="Permanent link">&para;</a></h4>
+<p>Where a domain is registered is a decision with an unrecoverable failure mode. If you register a domain with Route 53 and use that domain for the root user email address of the same AWS account, you create a circular dependency. When the account is closed or suspended, Route 53 suspends the domain registration shortly afterward. The suspension stops the domain's name servers from resolving, which stops email delivery for the domain. Without email, you can't complete root user password recovery, so you can't sign in, reopen the account, or reinstate the domain, and the domain is eventually deleted with no remediation path. See <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/best-practices-domain-registration.html">Best practices for Amazon Route 53 domain registration</a>.</p>
+<p>Avoid the dependency in one of two ways:</p>
+<ul>
+<li><strong>Register the domain in a separate, protected account.</strong> Register domains that serve as root user email domains for other accounts in a dedicated, protected account, so that the registration stays active when a dependent account is closed. The AWS documentation names an Organizations management account as one example, but this guide recommends keeping the management account free of workloads and infrastructure (see <a href="../organizations/#separate-the-management-account-from-networking">Separate the management account from networking</a>), so a small dedicated account is the better fit. Restrict who can sign in to that account, and protect it with the same controls as the <a href="../organizations/#establish-the-networking-account-before-any-workload-accounts">networking account</a>.</li>
+<li><strong>Use a root user email address on a domain that isn't registered or hosted in AWS.</strong> This removes the dependency between account status and email delivery.</li>
+</ul>
+<p>Keep registration separate from <abbr title="Domain Name System">DNS</abbr> hosting. The registrar account and the account that owns the hosted zone can differ: the zone's name servers are set on the registration, so you can register in the protected account and host the zone in the networking account or a workload account. That keeps the high-value registration in a small, locked-down account while teams manage records where they work. Make the registrar account's own recovery path independent of the domains it registers.</p>
+<p>Protect the registration itself:</p>
+<ul>
+<li><strong>Turn on the transfer lock.</strong> <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-lock.html">Locking a domain</a> prevents the domain from being transferred to another registrar without an explicit unlock, where the TLD registry supports it.</li>
+<li><strong>Turn on auto-renew, and monitor it.</strong> Route 53 <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-renew.html">emails the registrant contact</a> before a domain expires and when a renewal fails, so a failed renewal is only as visible as that mailbox. An expired domain takes down every name under it, so track expiration dates as you would certificate expiry.</li>
+<li><strong>Use a monitored role mailbox for registrant contacts.</strong> A mailbox tied to one person's account stops receiving verification and renewal notices when that person leaves. Verification emails that go unanswered can suspend a domain.</li>
+<li><strong>Treat the TLD's registration rules as lead time.</strong> Registries differ in what they require, how long registration and transfer take, and which contacts they verify, so plan a new domain or a TLD change as a project with lead time. See <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/registrar-tld-list.html">Domains you can register</a> for the current list instead of designing around a fixed set.</li>
+</ul>
+<p>This decision belongs in the account boundary planning that precedes the first workload, because the failure is unrecoverable once the account that holds the registration is closed or suspended. Until then, placement is reversible: moving a registration between AWS accounts is a <a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/domain-transfer-between-aws-accounts.html">documented transfer</a>.</p>
+<p><strong><em>Key insight:</em></strong> <em>Register domains in a protected account that no workload account depends on for recovery, and keep root user email off any domain that lives in the account it recovers.</em></p>
 <h3 id="ipv6-considerations"><abbr title="Internet Protocol version 6">IPv6</abbr> considerations<a class="headerlink" href="#ipv6-considerations" title="Permanent link">&para;</a></h3>
 <h4 id="configure-dual-stack-resolver-endpoints-from-the-start">Configure dual-stack Resolver endpoints from the start<a class="headerlink" href="#configure-dual-stack-resolver-endpoints-from-the-start" title="Permanent link">&para;</a></h4>
 <p>Resolver inbound and outbound endpoints support <abbr title="Internet Protocol version 6">IPv6</abbr> ENI addresses. If your VPCs are dual-stack, configure Resolver endpoints with both <abbr title="Internet Protocol version 4">IPv4</abbr> and <abbr title="Internet Protocol version 6">IPv6</abbr> addresses so <abbr title="Internet Protocol version 6">IPv6</abbr>-only workloads can forward and resolve without NAT64. On-premises <abbr title="Domain Name System">DNS</abbr> servers forwarding to AWS inbound endpoints need reachability to the endpoint's <abbr title="Internet Protocol version 6">IPv6</abbr> address if the on-premises network is also dual-stack.</p>
@@ -2693,7 +2733,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 6, 2026 00:32:02 UTC">December 6, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 17, 2026 23:47:18 UTC">December 17, 2026</span>
   </span>
 
     
