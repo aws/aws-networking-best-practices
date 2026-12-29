@@ -2409,7 +2409,14 @@
 <li>Traffic patterns that indicate misconfigured route tables or segment routing (traffic taking unexpected paths)</li>
 </ul>
 <h4 id="use-flow-logs-to-confirm-what-happened-to-a-flow">Use flow logs to confirm what happened to a flow<a class="headerlink" href="#use-flow-logs-to-confirm-what-happened-to-a-flow" title="Permanent link">&para;</a></h4>
-<p>Flow logs record why packets were dropped (no route, blackhole, <abbr title="Maximum Transmission Unit">MTU</abbr> exceeded, or <abbr title="Time To Live">TTL</abbr> expired) and, on Cloud WAN, the segment each flow landed in and the inspection it passed through. Use them to confirm a fault, not to detect it: alarm on CloudWatch drop metrics, find the cause in the route tables or core network policy, then use the logs to see which flows were affected.</p>
+<p>Set alarms on CloudWatch drop metrics to detect a fault. Check the route tables, policy tables, or core network policy for the cause, then use flow logs to confirm which flows were affected. Transit Gateway and Cloud WAN records count packets dropped because of a missing route, a blackhole, an exceeded <abbr title="Maximum Transmission Unit">MTU</abbr>, or an expired <abbr title="Time To Live">TTL</abbr>. Transit Gateway also counts packets that match no policy rule. Cloud WAN records also show the segment and inspection path.</p>
+<h4 id="choose-fields-for-translation-policy-drops-and-firewall-context">Choose fields for translation, policy drops and firewall context<a class="headerlink" href="#choose-fields-for-translation-policy-drops-and-firewall-context" title="Permanent link">&para;</a></h4>
+<p>Use a custom format for these fields. The <a href="https://docs.aws.amazon.com/vpc/latest/tgw/tgw-flow-logs.html">Transit Gateway default</a> includes only versions 2 through 6. The <a href="https://docs.aws.amazon.com/network-manager/latest/cloudwan/cwan-flow-logs.html">Cloud WAN default</a> omits the translation fields. Add fields only where you use the corresponding feature because larger records increase <a href="#cost-optimization">ingestion and storage volume</a>.</p>
+<ul>
+<li><strong>Address translation on Transit Gateway and Cloud WAN.</strong> Compare <code>srcaddr</code> and <code>dstaddr</code> with <code>src-nat-addr</code> and <code>dst-nat-addr</code> to match a flow across overlapping networks. Managed 1:1 <abbr title="Network Address Translation">NAT</abbr> on <a href="https://docs.aws.amazon.com/vpc/latest/tgw/tgw-nat.html">Transit Gateway</a> and <a href="https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-nat.html">Cloud WAN</a> translates <abbr title="Internet Protocol version 4">IPv4</abbr> only. <abbr title="Internet Protocol version 6">IPv6</abbr> passes through unchanged.</li>
+<li><strong>Policy drops on Transit Gateway only.</strong> A positive <code>packets-lost-no-policy</code> count identifies an implicit deny. Check for a missing catch-all in the attachment's <a href="https://docs.aws.amazon.com/vpc/latest/tgw/tgw-policy-tables.html">policy table</a>. A zero count cannot confirm correct steering. An <abbr title="Internet Protocol version 4">IPv4</abbr>-only inspection rule can miss <abbr title="Internet Protocol version 6">IPv6</abbr> traffic that then takes the catch-all path.</li>
+<li><strong>Firewall context on Transit Gateway only.</strong> For traffic sent through a network function attachment on a transit gateway associated with a <a href="https://docs.aws.amazon.com/network-manager/latest/tgwnm/context-stores.html">context store</a>, <code>src-ctx-data</code> carries the encoded source context. When you enable <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-logging.html">flow logging</a> in AWS Network Firewall, the <a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/context-aware-rules-logging.html">firewall's flow logs</a> include a <code>context</code> object for traffic that carries context to the stateful engine. Read its <code>src</code> array for the available source <abbr title="Virtual Private Cloud">VPC</abbr>, subnet, transit gateway attachment, and security group IDs. Use <code>src-ctx-data</code> when a firewall vendor or AWS Support needs to verify what the transit gateway sent. Check the <a href="../../security/perimeter-inbound/#write-firewall-rules-against-resource-context-on-transit-gateway-network-function-attachments">context-aware rule failure modes</a> before changing policy.</li>
+</ul>
 <p><strong><em>Key insight:</em></strong> <em>Transit Gateway Flow Logs cover a transit gateway; Cloud WAN Flow Logs cover the core network. While you migrate from Transit Gateway to Cloud WAN, run both, or the traffic still on Transit Gateway drops out of view.</em></p>
 <h3 id="choosing-delivery-destinations">Choosing delivery destinations<a class="headerlink" href="#choosing-delivery-destinations" title="Permanent link">&para;</a></h3>
 <h4 id="match-the-delivery-destination-to-the-use-case">Match the delivery destination to the use case<a class="headerlink" href="#match-the-delivery-destination-to-the-use-case" title="Permanent link">&para;</a></h4>
@@ -2465,7 +2472,7 @@
 <p>AWS Network Firewall produces two log types: alert logs (traffic that matched a stateful rule with an alert or drop action) and flow logs (all traffic evaluated by the stateful engine). Enable both.</p>
 <p>Alert logs tell you what was blocked or flagged. Flow logs tell you what was allowed through. Together, they provide complete visibility into the firewall's decisions. Without flow logs, you only see problems — you can't confirm that legitimate traffic is flowing correctly or identify traffic that should be inspected but isn't matching any rule.</p>
 <h4 id="correlate-network-firewall-logs-with-vpc-flow-logs-for-full-context">Correlate Network Firewall logs with <abbr title="Virtual Private Cloud">VPC</abbr> Flow Logs for full context<a class="headerlink" href="#correlate-network-firewall-logs-with-vpc-flow-logs-for-full-context" title="Permanent link">&para;</a></h4>
-<p>Network Firewall logs include the 5-tuple (source IP, destination IP, source port, destination port, protocol) but lack <abbr title="Virtual Private Cloud">VPC</abbr>-level context like subnet ID, instance ID, or ENI ID. <abbr title="Virtual Private Cloud">VPC</abbr> Flow Logs provide that context. Correlating the two gives you the complete picture: which specific resource initiated the traffic, what path it took, and what the firewall decided to do with it.</p>
+<p>Network Firewall flow logs include the 5-tuple (source IP, destination IP, source port, destination port, protocol). When a flow carries resource context, the <code>context</code> object can also identify the source <abbr title="Virtual Private Cloud">VPC</abbr> and subnet. Correlate these records with <a href="https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html"><abbr title="Virtual Private Cloud">VPC</abbr> Flow Logs</a> to find the network interface ID. Include <code>instance-id</code> in the custom <abbr title="Virtual Private Cloud">VPC</abbr> flow log format to identify the associated instance where available.</p>
 <p>Use the timestamp and 5-tuple as the correlation key. Athena queries that join Flow Log and Network Firewall log tables on these fields are the most effective approach for incident investigation.</p>
 <h3 id="ipv6-traffic-visibility"><abbr title="Internet Protocol version 6">IPv6</abbr> traffic visibility<a class="headerlink" href="#ipv6-traffic-visibility" title="Permanent link">&para;</a></h3>
 <h4 id="use-the-same-flow-logs-for-ipv4-and-ipv6-no-separate-configuration-needed">Use the same Flow Logs for <abbr title="Internet Protocol version 4">IPv4</abbr> and <abbr title="Internet Protocol version 6">IPv6</abbr> — no separate configuration needed<a class="headerlink" href="#use-the-same-flow-logs-for-ipv4-and-ipv6-no-separate-configuration-needed" title="Permanent link">&para;</a></h4>
@@ -2512,6 +2519,21 @@
 <td>"Which VPCs and accounts are talking to each other?"</td>
 <td>Transit Gateway Flow Logs or Cloud WAN Flow Logs</td>
 <td>Central cross-<abbr title="Virtual Private Cloud">VPC</abbr> view, with the account that owns each attachment</td>
+</tr>
+<tr>
+<td>"Which <abbr title="Internet Protocol version 4">IPv4</abbr> addresses did 1:1 <abbr title="Network Address Translation">NAT</abbr> translate?"</td>
+<td>Transit Gateway Flow Logs or Cloud WAN Flow Logs</td>
+<td>The custom <abbr title="Network Address Translation">NAT</abbr> fields show addresses after translation alongside the original addresses.</td>
+</tr>
+<tr>
+<td>"Which flows matched no policy rule?"</td>
+<td>Transit Gateway Flow Logs</td>
+<td><code>packets-lost-no-policy</code> counts drops per flow on attachments with policy tables.</td>
+</tr>
+<tr>
+<td>"What source context reached the firewall?"</td>
+<td>Network Firewall flow logs, or Transit Gateway Flow Logs for third-party firewalls</td>
+<td>The firewall's <code>context</code> object lists source resource IDs. <code>src-ctx-data</code> holds the encoded value for a firewall vendor or AWS Support.</td>
 </tr>
 <tr>
 <td>"Which segment did this flow use, and did it pass inspection?"</td>
@@ -2722,7 +2744,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 5, 2026 20:55:51 UTC">December 5, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 29, 2026 23:15:04 UTC">December 29, 2026</span>
   </span>
 
     
