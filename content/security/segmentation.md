@@ -324,6 +324,18 @@ Compliance frameworks (PCI DSS, HIPAA, SOC 2) often mandate network segmentation
 
 Assign a dedicated security group to each logical workload role (web tier, application tier, database tier, monitoring agents). Avoid shared "allow all internal" security groups that negate the purpose of micro-segmentation.
 
+#### Size security groups for the roles on each network interface
+
+On [supported resources](https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html), use `MaxRules` to give a rule-heavy application group more capacity while keeping a monitoring group small. The limit applies separately to inbound and outbound rules for IPv4 and IPv6. Count a customer-managed prefix list at its maximum size and an AWS-managed list at its weight.
+
+Check the [network interface quotas](https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html) before adding a group or increasing its limit. The groups attached to the same interface determine how Amazon VPC counts capacity.
+
+* **All groups set `MaxRules`.** Their limits must fit within the interface rule quota, even when few rules are in use.
+* **Only some groups set `MaxRules`.** Every group counts at the full account-level per-group quota, and no group can exceed that quota. Set a limit on every group to benefit from smaller allocations.
+* **No group sets `MaxRules`.** The standard quotas for groups per interface and rules per group apply.
+
+Only the owner can change the limit on a shared group. Coordinate changes with participants because the limit also counts against each participant's interface rule quota.
+
 #### Prefer reference-based rules over CIDR-based rules
 
 Reference-based rules (source/destination security group) are more maintainable, automatically handle IPv4/IPv6, and scale without rule updates. Use CIDR-based rules only when referencing external networks (on-premises ranges, partner CIDRs) or when cross-VPC references are not possible.

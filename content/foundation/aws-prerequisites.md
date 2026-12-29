@@ -43,19 +43,17 @@ Networking infrastructure is almost always managed as code, and for good reason:
 
 ## Service Quotas
 
-AWS imposes default limits on networking resources, and many of them are lower than you'd expect. A default of 5 VPCs per Region sounds generous until you're running a multi-account landing zone where each account needs at least one VPC. A default of 50 routes per route table sounds fine until you peer with 60 VPCs. Quota exhaustion during a production deployment is an avoidable incident.
+Check the applied quotas in each target account and Region before deciding how many VPCs, workload roles and attachments to combine. A design can fit the VPC quota and still fail when an interface runs out of rule capacity.
 
-**Quotas that catch networking teams most often:**
-
-| Resource | Default Limit | Why It Matters |
-| ---------- | :---: | --- |
-| VPCs per Region | 5 | Multi-account environments hit this quickly in shared-services accounts |
-| Subnets per VPC | 200 | Rarely an issue, but large multi-AZ designs with many tiers can approach it |
-| Routes per route table | 50 | Transit Gateway and VPC peering each consume a route entry per destination |
-| Security groups per ENI | 5 | Microservice architectures with fine-grained SG rules hit this |
-| VPC peering connections per VPC | 50 | Mesh topologies exhaust this; Transit Gateway is the answer |
-| Transit Gateway attachments | 5,000 | Large organizations with hundreds of accounts approach this |
-| Participants per RAM share | 5,000 | Relevant for Transit Gateway and VPC Lattice sharing at scale |
+| Quota dimension | Design check |
+| --- | --- |
+| [VPCs per Region](https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html) | Count planned VPCs in the account that owns them, including shared services. |
+| [Subnets per VPC](https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html) | Allow for each tier in each Availability Zone. |
+| [Routes per route table](https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html) | Count propagated and non-propagated routes separately. Check IPv4 and IPv6 destinations. |
+| [Security groups and rules per network interface](https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html) | Check the group count and rule capacity. If any group sets `MaxRules`, the standard group-count quota no longer applies. [Check how mixed groups count](../security/segmentation.md#size-security-groups-for-the-roles-on-each-network-interface) before attaching another group. |
+| [Active peering connections per VPC](https://docs.aws.amazon.com/vpc/latest/peering/vpc-peering-connection-quotas.html) | Count peers per VPC as a mesh grows. |
+| [Attachments per transit gateway](https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-quotas.html) | Include planned attachments across all participating accounts. |
+| [Principal associations per AWS RAM resource share](https://docs.aws.amazon.com/general/latest/gr/ram.html) | Check how many principals need access to each share. |
 
 **Best practices for quota management:**
 
