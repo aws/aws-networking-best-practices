@@ -326,15 +326,19 @@ Assign a dedicated security group to each logical workload role (web tier, appli
 
 #### Size security groups for the roles on each network interface
 
-On [supported resources](https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html), use `MaxRules` to give a rule-heavy application group more capacity while keeping a monitoring group small. The limit applies separately to inbound and outbound rules for IPv4 and IPv6. Count a customer-managed prefix list at its maximum size and an AWS-managed list at its weight.
+On [supported resources](https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html#security-group-max-rules), use `MaxRules` to give an application group more rules while keeping a monitoring group small. Raising the account-level rule quota reserves more capacity even for small groups, so fewer groups may fit on each interface.
 
-Check the [network interface quotas](https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html) before adding a group or increasing its limit. The groups attached to the same interface determine how Amazon VPC counts capacity.
+Size each group's single `MaxRules` value for the largest of its IPv4 inbound, IPv4 outbound, IPv6 inbound, and IPv6 outbound rule counts. The value applies separately to each category. Count a customer-managed prefix list at its maximum size and an AWS-managed list at its weight.
 
-* **All groups set `MaxRules`.** Their limits must fit within the interface rule quota, even when few rules are in use.
-* **Only some groups set `MaxRules`.** Every group counts at the full account-level per-group quota, and no group can exceed that quota. Set a limit on every group to benefit from smaller allocations.
+Check the [network interface quotas](https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html) before adding a group or changing a limit. When any group on an interface has `MaxRules`, a [separate upper limit on attached security groups](https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html#security-group-max-rules-how) replaces the security groups per network interface quota.
+
+* **All groups set `MaxRules`.** The sum of their limits must fit within the security group rules per network interface quota, even when few rules are in use.
+* **Only some groups set `MaxRules`.** Every group counts at the full account-level per-group rule quota, and none can exceed it. [Set a limit on every group](https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html#security-group-max-rules-mixed) before assigning a higher value to any group or using the extra group capacity.
 * **No group sets `MaxRules`.** The standard quotas for groups per interface and rules per group apply.
 
-Only the owner can change the limit on a shared group. Coordinate changes with participants because the limit also counts against each participant's interface rule quota.
+Plan the change across every interface that uses the group. A limit on the monitoring group can affect an unrelated workload. If its interface also has a group without a limit, every group there counts at the full per-group quota. Only the owner can change a shared group's limit. Each interface owner's rule quota applies.
+
+Amazon VPC rejects a group association that exceeds either interface limit. For an [asynchronous limit change](https://docs.aws.amazon.com/vpc/latest/userguide/set-security-group-max-rules.html#set-security-group-max-rules-change), Amazon VPC checks every affected interface. If even one would exceed a quota, the change fails and the old limit remains in effect. In automation, require `modify-complete` before relying on the new limit.
 
 #### Prefer reference-based rules over CIDR-based rules
 
