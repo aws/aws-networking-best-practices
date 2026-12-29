@@ -198,7 +198,15 @@ Route tables and segments define what *can* communicate. Flow logs show what *do
 
 #### Use flow logs to confirm what happened to a flow
 
-Flow logs record why packets were dropped (no route, blackhole, MTU exceeded, or TTL expired) and, on Cloud WAN, the segment each flow landed in and the inspection it passed through. Use them to confirm a fault, not to detect it: alarm on CloudWatch drop metrics, find the cause in the route tables or core network policy, then use the logs to see which flows were affected.
+Set alarms on CloudWatch drop metrics to detect a fault. Check the route tables, policy tables, or core network policy for the cause, then use flow logs to confirm which flows were affected. Transit Gateway and Cloud WAN records count packets dropped because of a missing route, a blackhole, an exceeded MTU, or an expired TTL. Transit Gateway also counts packets that match no policy rule. Cloud WAN records also show the segment and inspection path.
+
+#### Choose fields for translation, policy drops and firewall context
+
+Use a custom format for these fields. The [Transit Gateway default](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-flow-logs.html) includes only versions 2 through 6. The [Cloud WAN default](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cwan-flow-logs.html) omits the translation fields. Add fields only where you use the corresponding feature because larger records increase [ingestion and storage volume](#cost-optimization).
+
+* **Address translation on Transit Gateway and Cloud WAN.** Compare `srcaddr` and `dstaddr` with `src-nat-addr` and `dst-nat-addr` to match a flow across overlapping networks. Managed 1:1 NAT on [Transit Gateway](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-nat.html) and [Cloud WAN](https://docs.aws.amazon.com/network-manager/latest/cloudwan/cloudwan-nat.html) translates IPv4 only. IPv6 passes through unchanged.
+* **Policy drops on Transit Gateway only.** A positive `packets-lost-no-policy` count identifies an implicit deny. Check for a missing catch-all in the attachment's [policy table](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-policy-tables.html). A zero count cannot confirm correct steering. An IPv4-only inspection rule can miss IPv6 traffic that then takes the catch-all path.
+* **Firewall context on Transit Gateway only.** For traffic sent through a network function attachment on a transit gateway associated with a [context store](https://docs.aws.amazon.com/network-manager/latest/tgwnm/context-stores.html), `src-ctx-data` carries the encoded source context. When you enable [flow logging](https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-logging.html) in AWS Network Firewall, the [firewall's flow logs](https://docs.aws.amazon.com/network-firewall/latest/developerguide/context-aware-rules-logging.html) include a `context` object for traffic that carries context to the stateful engine. Read its `src` array for the available source VPC, subnet, transit gateway attachment, and security group IDs. Use `src-ctx-data` when a firewall vendor or AWS Support needs to verify what the transit gateway sent. Check the [context-aware rule failure modes](../security/perimeter-inbound.md#write-firewall-rules-against-resource-context-on-transit-gateway-network-function-attachments) before changing policy.
 
 ***Key insight:*** *Transit Gateway Flow Logs cover a transit gateway; Cloud WAN Flow Logs cover the core network. While you migrate from Transit Gateway to Cloud WAN, run both, or the traffic still on Transit Gateway drops out of view.*
 
@@ -239,7 +247,7 @@ Alert logs tell you what was blocked or flagged. Flow logs tell you what was all
 
 #### Correlate Network Firewall logs with VPC Flow Logs for full context
 
-Network Firewall logs include the 5-tuple (source IP, destination IP, source port, destination port, protocol) but lack VPC-level context like subnet ID, instance ID, or ENI ID. VPC Flow Logs provide that context. Correlating the two gives you the complete picture: which specific resource initiated the traffic, what path it took, and what the firewall decided to do with it.
+Network Firewall flow logs include the 5-tuple (source IP, destination IP, source port, destination port, protocol). When a flow carries resource context, the `context` object can also identify the source VPC and subnet. Correlate these records with [VPC Flow Logs](https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html) to find the network interface ID. Include `instance-id` in the custom VPC flow log format to identify the associated instance where available.
 
 Use the timestamp and 5-tuple as the correlation key. Athena queries that join Flow Log and Network Firewall log tables on these fields are the most effective approach for incident investigation.
 
@@ -289,6 +297,9 @@ Each internal traffic monitoring tool answers different questions. Using the wro
 | --- | --- | --- |
 | "What IPs is this instance talking to?" | VPC Flow Logs (ENI-level) | Provides per-interface traffic metadata with source/destination |
 | "Which VPCs and accounts are talking to each other?" | Transit Gateway Flow Logs or Cloud WAN Flow Logs | Central cross-VPC view, with the account that owns each attachment |
+| "Which IPv4 addresses did 1:1 NAT translate?" | Transit Gateway Flow Logs or Cloud WAN Flow Logs | The custom NAT fields show addresses after translation alongside the original addresses. |
+| "Which flows matched no policy rule?" | Transit Gateway Flow Logs | `packets-lost-no-policy` counts drops per flow on attachments with policy tables. |
+| "What source context reached the firewall?" | Network Firewall flow logs, or Transit Gateway Flow Logs for third-party firewalls | The firewall's `context` object lists source resource IDs. `src-ctx-data` holds the encoded value for a firewall vendor or AWS Support. |
 | "Which segment did this flow use, and did it pass inspection?" | Cloud WAN Flow Logs | Records carry source and destination segments and the network function group attachments traversed |
 | "Why is Service A getting errors from Service B, and was the request authorized?" | VPC Lattice Access Logs | Per-request detail with response codes, latency, identity, and the auth policy decision |
 | "What did the firewall block in the last hour?" | Network Firewall Alert Logs | Records every drop/alert action with rule attribution |
