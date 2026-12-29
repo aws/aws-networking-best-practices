@@ -2008,57 +2008,48 @@
 </ul>
 <p><strong><em>Key insight:</em></strong> <em>The tool matters less than the discipline. Pick one, use it consistently, and never allow manual console changes to network resources in production accounts. Drift between code and reality is the single largest source of networking incidents in mature AWS environments.</em></p>
 <h2 id="service-quotas">Service Quotas<a class="headerlink" href="#service-quotas" title="Permanent link">&para;</a></h2>
-<p>AWS imposes default limits on networking resources, and many of them are lower than you'd expect. A default of 5 VPCs per Region sounds generous until you're running a multi-account landing zone where each account needs at least one <abbr title="Virtual Private Cloud">VPC</abbr>. A default of 50 routes per route table sounds fine until you peer with 60 VPCs. Quota exhaustion during a production deployment is an avoidable incident.</p>
-<p><strong>Quotas that catch networking teams most often:</strong></p>
+<p>Check the applied quotas in each target account and Region before deciding how many VPCs, workload roles and attachments to combine. A design can fit the <abbr title="Virtual Private Cloud">VPC</abbr> quota and still fail when an interface runs out of rule capacity.</p>
 <table>
 <thead>
 <tr>
-<th>Resource</th>
-<th style="text-align: center;">Default Limit</th>
-<th>Why It Matters</th>
+<th>Quota dimension</th>
+<th>Design check</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>VPCs per Region</td>
-<td style="text-align: center;">5</td>
-<td>Multi-account environments hit this quickly in shared-services accounts</td>
+<td><a href="https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html">VPCs per Region</a></td>
+<td>Count planned VPCs in the owning account, including shared services. At the limit, you cannot create another <abbr title="Virtual Private Cloud">VPC</abbr> in that Region, delaying account rollout until the quota increases.</td>
 </tr>
 <tr>
-<td>Subnets per <abbr title="Virtual Private Cloud">VPC</abbr></td>
-<td style="text-align: center;">200</td>
-<td>Rarely an issue, but large multi-<abbr title="Availability Zone">AZ</abbr> designs with many tiers can approach it</td>
+<td><a href="https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html">Subnets per <abbr title="Virtual Private Cloud">VPC</abbr></a></td>
+<td>Count subnets for each tier in each Availability Zone. If the <abbr title="Virtual Private Cloud">VPC</abbr> reaches its limit, you cannot create the next subnet. Workloads that need it must wait for a quota increase.</td>
 </tr>
 <tr>
-<td>Routes per route table</td>
-<td style="text-align: center;">50</td>
-<td>Transit Gateway and <abbr title="Virtual Private Cloud">VPC</abbr> peering each consume a route entry per destination</td>
+<td><a href="https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html">Routes per route table</a></td>
+<td>Count propagated and non-propagated routes separately. You cannot raise the propagated route quota. For both <abbr title="Internet Protocol version 4">IPv4</abbr> and <abbr title="Internet Protocol version 6">IPv6</abbr>, summarize advertised prefixes or advertise a default route if the next hop should handle all otherwise unmatched traffic.</td>
 </tr>
 <tr>
-<td>Security groups per ENI</td>
-<td style="text-align: center;">5</td>
-<td>Microservice architectures with fine-grained <abbr title="Security Group">SG</abbr> rules hit this</td>
+<td><a href="https://docs.aws.amazon.com/vpc/latest/userguide/amazon-vpc-limits.html">Security groups and rules per network interface</a></td>
+<td>Check the group count and rule capacity. If any group on the interface sets <code>MaxRules</code>, the standard group-count quota no longer applies. A <a href="https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html#security-group-max-rules-how">separate upper limit on the number of groups</a> applies to that interface instead. <a href="../../security/segmentation/#size-security-groups-for-the-roles-on-each-network-interface">Check how mixed groups count</a> before attaching another group.</td>
 </tr>
 <tr>
-<td><abbr title="Virtual Private Cloud">VPC</abbr> peering connections per <abbr title="Virtual Private Cloud">VPC</abbr></td>
-<td style="text-align: center;">50</td>
-<td>Mesh topologies exhaust this; Transit Gateway is the answer</td>
+<td><a href="https://docs.aws.amazon.com/vpc/latest/peering/vpc-peering-connection-quotas.html">Active peering connections per <abbr title="Virtual Private Cloud">VPC</abbr></a></td>
+<td>Count peers per <abbr title="Virtual Private Cloud">VPC</abbr>. Each <abbr title="Virtual Private Cloud">VPC</abbr> you add to a full mesh requires more connections and route entries. Before you exhaust the peering quota, move to a <a href="https://docs.aws.amazon.com/whitepapers/latest/aws-vpc-connectivity-options/vpc-peering.html">hub-and-spoke design</a> with AWS Transit Gateway or AWS Cloud WAN.</td>
 </tr>
 <tr>
-<td>Transit Gateway attachments</td>
-<td style="text-align: center;">5,000</td>
-<td>Large organizations with hundreds of accounts approach this</td>
+<td><a href="https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-quotas.html">Attachments per transit gateway</a></td>
+<td>Count planned attachments across all participating accounts. At the limit, you cannot create another attachment, blocking the workload rollout until the quota increases.</td>
 </tr>
 <tr>
-<td>Participants per RAM share</td>
-<td style="text-align: center;">5,000</td>
-<td>Relevant for Transit Gateway and <abbr title="Virtual Private Cloud">VPC</abbr> Lattice sharing at scale</td>
+<td><a href="https://docs.aws.amazon.com/general/latest/gr/ram.html">Principal associations per AWS RAM resource share</a></td>
+<td>You cannot raise this quota or add principals beyond it. When you <a href="https://docs.aws.amazon.com/ram/latest/userguide/getting-started-sharing.html">enable sharing with AWS Organizations</a>, you can specify an organizational unit or the organization instead of listing accounts. Do this only if every account in that scope should receive the share.</td>
 </tr>
 </tbody>
 </table>
 <p><strong>Best practices for quota management:</strong></p>
 <ul>
-<li><strong>Audit quotas before designing</strong> — Run <code>aws service-quotas list-service-quotas --service-code ec2</code> and <code>--service-code vpc</code> in every Region you plan to use. Compare defaults against your architecture's resource count.</li>
+<li><strong>Audit quotas before designing</strong> — Run <code>aws service-quotas list-service-quotas --service-code ec2</code> and <code>--service-code vpc</code> in every Region you plan to use. Compare applied values against your architecture's resource count.</li>
 <li><strong>Request increases proactively</strong> — Quota increase requests can take hours to days. Submit them as part of your environment provisioning, not when a deployment fails.</li>
 <li><strong>Monitor applied quotas in CloudWatch</strong> — Service Quotas publishes utilization metrics. Set alarms at 80% utilization so you have time to request increases before hitting the wall.</li>
 <li><strong>Account for quotas in your IaC</strong> — If your Terraform or CloudFormation template creates resources that approach a quota, document it. Better yet, add a pre-deployment check.</li>
@@ -2187,7 +2178,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 3, 2026 10:21:50 UTC">November 3, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 29, 2026 23:15:07 UTC">December 29, 2026</span>
   </span>
 
     
